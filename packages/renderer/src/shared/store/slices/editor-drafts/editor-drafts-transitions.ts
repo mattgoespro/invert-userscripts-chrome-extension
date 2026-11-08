@@ -142,6 +142,43 @@ export function applyMergeRemoteIntoDraft(
 }
 
 /**
+ * Bring a conflicted draft's clean buffers up to the remote text, so that keeping
+ * the local edits doesn't write their old values back. Dirty buffers, their
+ * baselines and the saved revision stay as they were, so the conflict stands.
+ */
+export function applyRemoteToCleanBuffers(
+  draft: EditorDraft,
+  script: Userscript
+): void {
+  const remote: Record<DraftBuffer, string> = {
+    typescript: script.code.source.typescript,
+    scss: script.code.source.scss,
+    typeDefinitions: script.typeDefinitions ?? "",
+  };
+  let changed = false;
+
+  for (const buffer of Object.keys(remote) as DraftBuffer[]) {
+    if (
+      draft.dirty[buffer] ||
+      (draft[buffer] === remote[buffer] &&
+        draft.lastSynced[buffer] === remote[buffer])
+    ) {
+      continue;
+    }
+
+    draft[buffer] = remote[buffer];
+    draft.lastSynced[buffer] = remote[buffer];
+    delete draft.lastSaveRequestId[buffer];
+    delete draft.saveBaseline?.[buffer];
+    changed = true;
+  }
+
+  if (changed) {
+    draft.revision += 1;
+  }
+}
+
+/**
  * Drop clean drafts outside the keep set, so the map stays open-document sized.
  * A clean draft with a save in flight stays: a failed write restores its edits.
  */

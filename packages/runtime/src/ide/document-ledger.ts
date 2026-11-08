@@ -1,6 +1,6 @@
 const SESSION_KEY = "injectDocumentLedger";
 /** Keeps documents the back/forward cache can restore without unbounded growth. */
-const MAX_DOCUMENTS_PER_TAB = 16;
+export const MAX_DOCUMENTS_PER_TAB = 16;
 
 interface DocumentEntry {
   tabId: number;

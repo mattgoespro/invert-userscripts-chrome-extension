@@ -1,17 +1,24 @@
+import { MAX_DOCUMENTS_PER_TAB } from "./document-ledger";
+
 const SESSION_KEY = "injectCssBookmarks";
 
-interface CssBookmark {
-  css: string;
-  documentId?: string;
-}
-type CssBookmarks = Record<string, CssBookmark>;
+/** `tabId:documentId:scriptId`; an empty document ID matches any document. */
+type CssBookmarks = Record<string, string>;
 
 let memoryBookmarks: CssBookmarks | null = null;
 let loadPromise: Promise<CssBookmarks> | null = null;
 let mutations = Promise.resolve();
 
-function bookmarkKey(tabId: number, scriptId: string): string {
-  return `${tabId}:${scriptId}`;
+function bookmarkKey(tabId: number, scriptId: string, documentId = ""): string {
+  return `${tabId}:${documentId}:${scriptId}`;
+}
+function parseKey(
+  key: string
+): { tabId: string; documentId: string; scriptId: string } | null {
+  const match = /^(\d+):([^:]*):(.*)$/.exec(key);
+  return match
+    ? { tabId: match[1], documentId: match[2], scriptId: match[3] }
+    : null;
 }
 
 async function readBookmarks(): Promise<CssBookmarks> {
@@ -50,8 +57,9 @@ async function writeBookmarks(bookmarks: CssBookmarks): Promise<void> {
 }
 
 /**
- * With `documentId`, only a bookmark for that document counts: a write landing
- * after navigation describes the previous document's styles, not the new one's.
+ * Bookmarks are per document so a page restored from the back/forward cache
+ * still knows which styles it carries. Without `documentId`, any document of
+ * the tab counts; callers use that only as a cheap filter before pinning.
  */
 export async function getCssBookmark(
   tabId: number,
@@ -60,15 +68,19 @@ export async function getCssBookmark(
 ): Promise<string | undefined> {
   await mutations;
   const bookmarks = await readBookmarks();
-  const bookmark = bookmarks[bookmarkKey(tabId, scriptId)];
-  if (
-    documentId &&
-    bookmark?.documentId &&
-    bookmark.documentId !== documentId
-  ) {
-    return undefined;
+  if (documentId) {
+    return (
+      bookmarks[bookmarkKey(tabId, scriptId, documentId)] ??
+      bookmarks[bookmarkKey(tabId, scriptId)]
+    );
   }
-  return bookmark?.css;
+  for (const [key, css] of Object.entries(bookmarks)) {
+    const parsed = parseKey(key);
+    if (parsed?.tabId === String(tabId) && parsed.scriptId === scriptId) {
+      return css;
+    }
+  }
+  return undefined;
 }
 
 function mutateBookmarks(
@@ -89,30 +101,46 @@ export function setCssBookmark(
   documentId?: string
 ): Promise<void> {
   return mutateBookmarks((bookmarks) => {
-    bookmarks[bookmarkKey(tabId, scriptId)] = {
-      css,
-      ...(documentId ? { documentId } : {}),
-    };
+    const key = bookmarkKey(tabId, scriptId, documentId);
+    // Re-inserting keeps key order as recency for the per-tab document cap.
+    delete bookmarks[key];
+    bookmarks[key] = css;
+    const recency = new Map<string, number>();
+    Object.keys(bookmarks).forEach((candidate, index) => {
+      const parsed = parseKey(candidate);
+      if (parsed?.tabId === String(tabId) && parsed.documentId) {
+        recency.set(parsed.documentId, index);
+      }
+    });
+    const stale = new Set(
+      [...recency.entries()]
+        .sort((left, right) => left[1] - right[1])
+        .slice(0, -MAX_DOCUMENTS_PER_TAB)
+        .map(([id]) => id)
+    );
+    for (const candidate of Object.keys(bookmarks)) {
+      const parsed = parseKey(candidate);
+      if (parsed?.tabId === String(tabId) && stale.has(parsed.documentId)) {
+        delete bookmarks[candidate];
+      }
+    }
   });
 }
 export function clearCssBookmark(
   tabId: number,
-  scriptId: string
+  scriptId: string,
+  documentId?: string
 ): Promise<void> {
   return mutateBookmarks((bookmarks) => {
+    delete bookmarks[bookmarkKey(tabId, scriptId, documentId)];
     delete bookmarks[bookmarkKey(tabId, scriptId)];
   });
 }
-export function clearCssBookmarksForTab(
-  tabId: number,
-  keepDocumentId?: string
-): Promise<void> {
+/** The tab closed or lost its documents; no bookmark of it can apply again. */
+export function clearCssBookmarksForTab(tabId: number): Promise<void> {
   return mutateBookmarks((bookmarks) => {
     for (const key of Object.keys(bookmarks)) {
-      if (
-        key.startsWith(`${tabId}:`) &&
-        (!keepDocumentId || bookmarks[key].documentId !== keepDocumentId)
-      ) {
+      if (parseKey(key)?.tabId === String(tabId)) {
         delete bookmarks[key];
       }
     }

@@ -149,7 +149,9 @@ export function startDraftRecovery(store: AppStore): () => void {
     }
     last = drafts;
     clearTimeout(timer);
-    timer = setTimeout(() => void flush().catch(console.error), 500);
+    timer = setTimeout(() => {
+      void flush().catch(console.error);
+    }, 500);
   });
   const hide = () => {
     clearTimeout(timer);

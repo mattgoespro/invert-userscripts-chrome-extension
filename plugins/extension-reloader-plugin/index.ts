@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import webpack from "webpack";
 import { WebSocket, WebSocketServer } from "ws";
 import { parseClientFileContents } from "./client/load.ts";
@@ -14,12 +15,23 @@ export default class ExtensionReloaderPlugin
   private readonly ChromeExtensionReloaderClientScriptName =
     "chrome-extension-reloader-client.js";
   private readonly BackgroundAssetName = "background.js";
+  private readonly ReopenTabsStorageKey = "extensionReloader:reopenTabs";
+  private readonly ReopenTabsMaxAgeMs = 30_000;
 
   private _options: ChromeExtensionReloaderPluginOptions;
 
   private _log: Logger;
   private _wss: WebSocketServer;
   private _clientReloaderScriptContent: string;
+  private _backgroundReopenScriptContent: string;
+  /**
+   * Hashes of the background script before the reopen script is added: the one the
+   * extension is known to be running, and the one from the current build. A build only
+   * counts as delivered once its reload reaches an open extension page, so a failed
+   * build or a reload nobody received still reloads the extension next time.
+   */
+  private _deliveredBackgroundHash: string | undefined;
+  private _builtBackgroundHash: string | undefined;
 
   constructor(options: ChromeExtensionReloaderPluginOptions = {}) {
     this._options = {
@@ -30,9 +42,17 @@ export default class ExtensionReloaderPlugin
       consoleOptions: options.consoleOptions,
     };
 
-    this._clientReloaderScriptContent = parseClientFileContents([
+    this._clientReloaderScriptContent = parseClientFileContents("client.js", [
       ["port", this._options.port.toString()],
+      ["reopenTabsStorageKey", this.ReopenTabsStorageKey],
     ]);
+    this._backgroundReopenScriptContent = parseClientFileContents(
+      "reopen-tabs.js",
+      [
+        ["reopenTabsStorageKey", this.ReopenTabsStorageKey],
+        ["reopenTabsMaxAgeMs", this.ReopenTabsMaxAgeMs.toString()],
+      ]
+    );
 
     this._log = createLogger(this.name, {
       verbose: this._options.verbose,
@@ -61,17 +81,25 @@ export default class ExtensionReloaderPlugin
         return;
       }
 
+      // Before any reload has been delivered there is no hash to compare with, so the
+      // first build falls back to whether webpack wrote a changed background.js to disk.
+      const backgroundChanged =
+        this._deliveredBackgroundHash == null
+          ? stats.compilation.emittedAssets.has(this.BackgroundAssetName)
+          : this._builtBackgroundHash != null &&
+            this._deliveredBackgroundHash !== this._builtBackgroundHash;
+
       this._log.verbose(
-        "Build done. Broadcasting reload message to clients..."
+        `Build done. Background script ${backgroundChanged ? "changed" : "unchanged"}. Broadcasting reload message to clients...`
       );
-      this.broadcastActionToClients({
+      const receivedCount = this.broadcastActionToClients({
         type: "reload",
-        data: {
-          backgroundChanged: stats.compilation.emittedAssets.has(
-            this.BackgroundAssetName
-          ),
-        },
+        data: { backgroundChanged },
       });
+
+      if (receivedCount > 0 && this._builtBackgroundHash != null) {
+        this._deliveredBackgroundHash = this._builtBackgroundHash;
+      }
     });
 
     compiler.hooks.shutdown.tap(this.name, () => {
@@ -109,7 +137,12 @@ export default class ExtensionReloaderPlugin
     this._log.verbose(`Listening on port: ${this._options.port}`);
   }
 
-  private broadcastActionToClients(message: BroadcastMessage) {
+  /**
+   * Sends the message to every open client.
+   *
+   * @returns the number of clients the message was sent to
+   */
+  private broadcastActionToClients(message: BroadcastMessage): number {
     if (this._wss.clients.size === 0) {
       this._log.warn(`
         No extension clients are connected.
@@ -121,7 +154,9 @@ export default class ExtensionReloaderPlugin
       `);
     }
 
-    const broadcastMessage = (message: BroadcastMessage) => {
+    const broadcastMessage = (message: BroadcastMessage): number => {
+      let sentCount = 0;
+
       for (const client of this._wss.clients) {
         if (client.readyState !== WebSocket.OPEN) {
           this._log.verbose(
@@ -131,24 +166,26 @@ export default class ExtensionReloaderPlugin
         }
 
         this.sendBrowserClientMessage(client, message);
+        sentCount++;
       }
+
+      return sentCount;
     };
 
     switch (message.type) {
       case "configure": {
-        broadcastMessage(message);
+        const sentCount = broadcastMessage(message);
         this._log.verbose("Sent configuration to extension clients.");
-        break;
+        return sentCount;
       }
       case "reload": {
         this._log.info("Reloading extension...");
-        broadcastMessage(message);
+        const sentCount = broadcastMessage(message);
         this._log.info("Reload complete.");
-        break;
+        return sentCount;
       }
       case "log": {
-        broadcastMessage(message);
-        break;
+        return broadcastMessage(message);
       }
     }
   }
@@ -198,6 +235,8 @@ export default class ExtensionReloaderPlugin
       new webpack.sources.RawSource(this._clientReloaderScriptContent)
     );
 
+    this.injectBackgroundReopenScript(compilation, assets);
+
     for (const name of Object.keys(assets)) {
       // Only inject into HTML assets that aren't explicitly excluded.
       if (
@@ -216,5 +255,33 @@ export default class ExtensionReloaderPlugin
 
       compilation.updateAsset(name, new webpack.sources.RawSource(out));
     }
+  }
+
+  /**
+   * Adds the script that reopens options tabs after an extension reload, and records
+   * the hash of this build's background script for the `done` hook to compare.
+   */
+  private injectBackgroundReopenScript(
+    compilation: webpack.Compilation,
+    assets: Record<string, webpack.sources.Source>
+  ) {
+    const background = assets[this.BackgroundAssetName];
+
+    if (background == null) {
+      this._builtBackgroundHash = undefined;
+      return;
+    }
+
+    const source = background.source().toString();
+    this._builtBackgroundHash = createHash("sha256")
+      .update(source)
+      .digest("hex");
+
+    compilation.updateAsset(
+      this.BackgroundAssetName,
+      new webpack.sources.RawSource(
+        `${source}\n${this._backgroundReopenScriptContent}`
+      )
+    );
   }
 }

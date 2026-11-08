@@ -23,6 +23,22 @@ const DYNAMIC_MAIN_SPECIFIER =
 /** Tokens after which a `/` starts a regular expression rather than a division. */
 const REGEX_PRECEDING_TOKEN = /[(,=:[!&|?{};+\-*%<>~^}]/;
 
+/**
+ * Keywords after which a `/` starts a regular expression, as in `return /x/.test(s)`.
+ * After a `.` the word is a property name, as in `size.in / 2`, so it doesn't count.
+ */
+const REGEX_PRECEDING_KEYWORD =
+  /(?:^|[^\w$.])(?:return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/;
+
+function startsRegex(output: string, previousToken: string): boolean {
+  if (!previousToken || REGEX_PRECEDING_TOKEN.test(previousToken)) {
+    return true;
+  }
+
+  // The keyword sits just before the slash, so only the end of the output matters.
+  return REGEX_PRECEDING_KEYWORD.test(output.slice(-64).trimEnd());
+}
+
 function skipQuoted(source: string, start: number): number {
   const quote = source[start];
   let index = start + 1;
@@ -100,10 +116,7 @@ function stripComments(source: string): string {
 
     if (char === '"' || char === "'" || char === "`") {
       end = skipQuoted(source, index);
-    } else if (
-      char === "/" &&
-      (!previousToken || REGEX_PRECEDING_TOKEN.test(previousToken))
-    ) {
+    } else if (char === "/" && startsRegex(output, previousToken)) {
       end = skipRegex(source, index);
     }
 

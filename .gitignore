@@ -4,6 +4,7 @@ build/
 dist/
 docs/
 e2e/report/
+e2e/test-results/
 examples/out/
 node_modules/
 temp/

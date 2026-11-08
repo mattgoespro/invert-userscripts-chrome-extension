@@ -160,6 +160,8 @@ function harness(count = 1) {
       "@/sandbox/formatter": {
         PrettierFormatter: { format: (...args) => effects.format(...args) },
       },
+      // A non-default width, so tests can see the setting reach the formatter.
+      "../settings": { selectEditorSettings: () => ({ tabSize: 4 }) },
     }
   );
   const rebuildThunks = loadModule(
@@ -433,6 +435,23 @@ describe("ordered editor saves", () => {
     assert.equal(draft.scss, "new scss");
     assert.equal(draft.typeDefinitions, "new types");
     assert.ok(Object.values(draft.dirty).every(Boolean));
+  });
+
+  it("formats with the editor's tab size", async () => {
+    const h = harness(),
+      calls = [];
+    h.effects.format = async (...args) => {
+      calls.push(args);
+      return "formatted";
+    };
+    await h.save({
+      focusedBuffer: {
+        buffer: "typescript",
+        code: "const a = 1;",
+        autoFormat: true,
+      },
+    });
+    assert.deepEqual(calls, [["const a = 1;", "typescript", 4]]);
   });
 
   it("formats types without compiling or applying and retains formatter fallback", async () => {
@@ -787,6 +806,40 @@ describe("conflict observation ownership", () => {
       );
     });
   }
+
+  it("keep local writes remote text for buffers the draft never edited", async () => {
+    const h = harness();
+    h.edit("typescript", "local ts");
+    // Another window saved both panes.
+    const remote = buildUserscriptFixture({
+      id: h.id,
+      code: { source: { typescript: "remote ts", scss: "remote scss" } },
+    });
+    h.sources[h.id] = structuredClone(remote);
+    h.store.dispatch(
+      h.drafts.enqueueConflict({
+        scriptId: h.id,
+        scriptName: remote.name,
+        remoteScript: remote,
+        buffers: [
+          { buffer: "typescript", local: "local ts", remote: "remote ts" },
+        ],
+      })
+    );
+    const draft = h.store.getState().editorDrafts.drafts[h.id];
+    assert.equal(draft.scss, "remote scss");
+    assert.equal(draft.typescript, "local ts");
+    assert.ok(draft.dirty.typescript);
+
+    await h.store
+      .dispatch(h.conflicts.keepLocalConflictAndPersist(h.id))
+      .unwrap();
+
+    assert.deepEqual(h.sources[h.id].code.source, {
+      typescript: "local ts",
+      scss: "remote scss",
+    });
+  });
 
   it("an ordinary save with no observed conflict leaves a new conflict pending", async () => {
     const h = harness(),

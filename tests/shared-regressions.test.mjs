@@ -207,6 +207,27 @@ test("getSharedImportModuleNames does not let a statement absorb a type import",
   ]);
 });
 
+test("getSharedImportModuleNames reads a regex after a keyword as a regex", () => {
+  const sourceCode = [
+    "function trim(p) {",
+    "  return /^\\/*/.exec(p);",
+    "}",
+    'import("scripts/a/main");',
+    "const isUrl = (s) => { return /^https?:\\/\\//.test(s); }",
+    'export * from "scripts/b/main";',
+    "const half = total / 2; const rest = count / 3;",
+    'import("scripts/c/main");',
+    // A keyword after `.` is a property name, so this `/` is a division.
+    'const w = size.in / 2; /* pad */ import { d } from "scripts/d/main";',
+  ].join("\n");
+  assert.deepEqual(getSharedImportModuleNames(sourceCode).sort(), [
+    "a",
+    "b",
+    "c",
+    "d",
+  ]);
+});
+
 function installChrome(local = {}, sync = {}) {
   const read = (store, keys) => {
     if (keys === null) {

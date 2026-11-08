@@ -18,6 +18,7 @@ import type { RootState } from "../../store";
 import { compileAllOutputsOrThrow } from "./compile-helpers";
 import { sendApplyScriptsMessage } from "./messaging";
 import { PrettierFormatter } from "@/sandbox/formatter";
+import { selectEditorSettings } from "../settings";
 
 export const updateUserscript = createAsyncThunk<
   Userscript,
@@ -45,7 +46,12 @@ export const persistScriptBuffers = createAsyncThunk<
       sourceStorage: ChromeSyncStorage,
       compiledStorage: CompiledCodeStorage,
       compile: (script) => compileAllOutputsOrThrow(script, getState()),
-      format: (code, language) => PrettierFormatter.format(code, language),
+      format: (code, language) =>
+        PrettierFormatter.format(
+          code,
+          language,
+          selectEditorSettings(getState()).tabSize
+        ),
       acceptPublished: (script) => {
         dispatch(acceptPublishedScript({ script, kind: "updated" }));
       },

@@ -36,6 +36,12 @@ describe("build worker syntax diagnostics", () => {
     assert.equal(result.error, "Line 2, column 9: Expression expected.");
   });
 
+  it("fails an invalid character, because dropping it changes the meaning", async () => {
+    const result = await compile("let total = price × qty;");
+    assert.equal(result.success, false);
+    assert.match(result.error, /^Line 1, column 19: Invalid character\.$/);
+  });
+
   it("reports every error, even when transpile emits nothing", async () => {
     const result = await compile("function ( {");
     assert.equal(result.success, false);
@@ -52,6 +58,9 @@ describe("build worker syntax diagnostics", () => {
       "if (location.hash) { return; }",
       "await Promise.resolve();",
       "",
+      // Syntax errors that still emit what the script meant, as before.
+      "const mode = 0755;",
+      "const date = new Date(2024, 08, 15);",
     ]) {
       const result = await compile(source);
       assert.equal(result.success, true, source);

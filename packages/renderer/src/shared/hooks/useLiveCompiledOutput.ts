@@ -1,17 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 
-/** Each output lane owns seeding, debounce and acceptance of its latest build. */
+export interface LiveBuildOutput {
+  code: string;
+  /** Why the build failed, or null when `code` is its real output. */
+  error: string | null;
+}
+
+/**
+ * Each output lane owns seeding, debounce and acceptance of its latest build.
+ * A failure belongs to the output it came with, so switching scripts or closing
+ * the drawer, which reset the output to the saved code, also clear the failure.
+ */
 export function useLiveCompiledOutput(
   scriptId: string,
   savedCode: string,
   isOpen: boolean,
-  build: () => Promise<string>
-): string {
-  const [output, setOutput] = useState(savedCode);
+  build: () => Promise<LiveBuildOutput>
+): LiveBuildOutput {
+  const [output, setOutput] = useState<LiveBuildOutput>({
+    code: savedCode,
+    error: null,
+  });
   const selectedId = useRef(scriptId);
   useEffect(() => {
     if (selectedId.current !== scriptId || !isOpen) {
-      setOutput(savedCode);
+      setOutput({ code: savedCode, error: null });
     }
     selectedId.current = scriptId;
   }, [scriptId, savedCode, isOpen]);
@@ -23,15 +36,15 @@ export function useLiveCompiledOutput(
     let cancelled = false;
     const timer = setTimeout(() => {
       void build().then(
-        (code) => {
+        (result) => {
           if (!cancelled) {
-            setOutput(code);
+            setOutput(result);
           }
         },
         (error: unknown) => {
           if (!cancelled) {
             console.warn("Failed to build live output:", error);
-            setOutput("");
+            setOutput({ code: "", error: String(error) });
           }
         }
       );

@@ -589,8 +589,9 @@ export async function prepareTabForInjection(tabId: number): Promise<void> {
     await forgetTabDocuments(tabId);
     return;
   }
+  // Other documents keep their bookmarks: the back/forward cache can restore
+  // them with their styles still applied.
   tabDocuments.set(tabId, documentId);
-  await clearCssBookmarksForTab(tabId, documentId);
 }
 
 export async function injectScript(
@@ -698,7 +699,7 @@ async function removeInjectedStylesheet(
     }
   }
 
-  await clearCssBookmark(tabId, scriptId);
+  await clearCssBookmark(tabId, scriptId, documentId);
   return true;
 }
 

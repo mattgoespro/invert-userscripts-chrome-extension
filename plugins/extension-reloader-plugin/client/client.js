@@ -68,6 +68,36 @@ function reloadCSS() {
   }
 }
 
+/**
+ * Records the open options tabs so that the background can reopen them after the
+ * extension reloads. Nothing is recorded when no options tab is open.
+ */
+async function rememberOpenOptionsTabs() {
+  const optionsUrl = chrome.runtime.getURL("options.html");
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ["TAB"] });
+  const tabs = [];
+
+  for (const context of contexts) {
+    if (!context.documentUrl?.startsWith(optionsUrl)) {
+      continue;
+    }
+
+    const { windowId, index, active } = await chrome.tabs.get(context.tabId);
+    tabs.push({ url: context.documentUrl, windowId, index, active });
+  }
+
+  if (tabs.length === 0) {
+    return;
+  }
+
+  // Reopening in index order keeps each tab's original position.
+  tabs.sort((left, right) => left.index - right.index);
+
+  await chrome.storage.local.set({
+    "{{reopenTabsStorageKey}}": { savedAt: Date.now(), tabs },
+  });
+}
+
 function connect() {
   try {
     websocket = new WebSocket(serverWebsocketUrl);
@@ -104,8 +134,16 @@ function connect() {
       case "reload": {
         if (message.data?.backgroundChanged) {
           // Only an extension reload restarts the service worker. Chrome closes
-          // every open extension tab when this happens, including this one.
-          chrome.runtime.reload();
+          // every open extension tab when this happens, including this one, so
+          // the background reopens the options tabs recorded here.
+          rememberOpenOptionsTabs()
+            .catch((error) =>
+              consoleFns.warn(
+                "Unable to record open options tabs; they won't reopen.",
+                error
+              )
+            )
+            .finally(() => chrome.runtime.reload());
           break;
         }
 

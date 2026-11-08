@@ -22,6 +22,7 @@ import {
   applyCommitDraftForSave,
   applyFlushModelToDraft,
   applyMergeRemoteIntoDraft,
+  applyRemoteToCleanBuffers,
   applyPruneCleanDrafts,
   applyResolveAllConflictsTakeRemote,
   applyResolveConflictKeepLocal,
@@ -168,6 +169,11 @@ const editorDraftsSlice = createSlice({
         delete state.pendingConflicts[action.payload];
       })
       .addCase(enqueueConflict, (state, action) => {
+        const draft = state.drafts[action.payload.scriptId];
+        if (draft) {
+          applyRemoteToCleanBuffers(draft, action.payload.remoteScript);
+        }
+
         const previous = state.pendingConflicts[action.payload.scriptId];
         const { conflictId: _newId, ...observation } = action.payload;
         const { conflictId: _oldId, ...previousObservation } = previous ?? {};

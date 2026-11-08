@@ -1,4 +1,7 @@
-import { useLiveCompiledOutput } from "@/shared/hooks/useLiveCompiledOutput";
+import {
+  type LiveBuildOutput,
+  useLiveCompiledOutput,
+} from "@/shared/hooks/useLiveCompiledOutput";
 import { CodeEditor } from "@/options/invert-ide/shared/CodeEditor";
 import { TypeDefinitionCodeEditor } from "@/options/invert-ide/components/code-editor/TypeDefinitionCodeEditor";
 import { TypeScriptCodeEditor } from "@/options/invert-ide/components/code-editor/TypeScriptCodeEditor";
@@ -28,10 +31,7 @@ import {
   setOutputDrawerCollapsed,
   updatePanelSizesIfChanged,
 } from "@/shared/store/slices/ui";
-import {
-  UserscriptSourceLanguage,
-  type UserscriptCompileResult,
-} from "@shared/model";
+import { UserscriptSourceLanguage } from "@shared/model";
 import {
   useCallback,
   useEffect,
@@ -53,8 +53,6 @@ import type * as monaco from "monaco-editor";
 import { useEditorErrorTracking } from "@/shared/hooks/useEditorErrorTracking";
 
 type EditorBuffer = UserscriptSourceLanguage | "typeDefinitions";
-type OutputLane = "javascript" | "css";
-type OutputFailure = { scriptId: string; message: string };
 
 export function ScriptEditor() {
   const dispatch = useAppDispatch();
@@ -137,40 +135,6 @@ export function ScriptEditor() {
     }
   }, [drawerPanelMounted]);
 
-  const [outputFailures, setOutputFailures] = useState<
-    Partial<Record<OutputLane, OutputFailure>>
-  >({});
-  const latestBuildRef = useRef<Record<OutputLane, number>>({
-    javascript: 0,
-    css: 0,
-  });
-
-  /** Runs one live build and records its failure unless a newer build started. */
-  const runLiveBuild = useCallback(
-    async (
-      lane: OutputLane,
-      buildScriptId: string,
-      build: () => Promise<UserscriptCompileResult>
-    ): Promise<string> => {
-      latestBuildRef.current[lane] += 1;
-      const buildNumber = latestBuildRef.current[lane];
-      let output;
-      try {
-        output = readBuildOutput(await build());
-      } catch (error) {
-        output = readBuildRejection(error);
-      }
-      if (buildNumber === latestBuildRef.current[lane]) {
-        const failure = output.error
-          ? { scriptId: buildScriptId, message: output.error }
-          : undefined;
-        setOutputFailures((current) => ({ ...current, [lane]: failure }));
-      }
-      return output.code;
-    },
-    []
-  );
-
   const typescriptSource =
     draft?.typescript ?? script?.code.source.typescript ?? "";
   const scssSource = draft?.scss ?? script?.code.source.scss ?? "";
@@ -189,26 +153,24 @@ export function ScriptEditor() {
     dispatch(ensureDraft(script));
   }, [dispatch, script, draft]);
 
-  const buildJavascript = useCallback(async (): Promise<string> => {
+  const buildJavascript = useCallback(async (): Promise<LiveBuildOutput> => {
     if (!script) {
-      return "";
+      return { code: "", error: null };
     }
-    return runLiveBuild("javascript", script.id, () =>
-      buildUserscriptJavascript(
-        script,
-        typescriptSource,
-        getCompiledOutputBuildOptions(settings)
-      )
-    );
-  }, [script, typescriptSource, settings.minifyCompiledOutput, runLiveBuild]);
-  const buildCss = useCallback(async (): Promise<string> => {
-    return runLiveBuild("css", scriptId, () =>
+    return buildUserscriptJavascript(
+      script,
+      typescriptSource,
+      getCompiledOutputBuildOptions(settings)
+    ).then(readBuildOutput, readBuildRejection);
+  }, [script, typescriptSource, settings.minifyCompiledOutput]);
+  const buildCss = useCallback(
+    async (): Promise<LiveBuildOutput> =>
       buildUserscriptStylesheet(
         scssSource,
         getCompiledOutputBuildOptions(settings)
-      )
-    );
-  }, [scriptId, scssSource, settings.minifyCompiledOutput, runLiveBuild]);
+      ).then(readBuildOutput, readBuildRejection),
+    [scssSource, settings.minifyCompiledOutput]
+  );
   const liveJs = useLiveCompiledOutput(
     scriptId,
     script?.code.compiled.javascript ?? "",
@@ -459,18 +421,10 @@ export function ScriptEditor() {
                 <div className="h-full overflow-hidden bg-surface-base">
                   <ScriptEditorDrawer
                     script={script}
-                    javascript={liveJs}
-                    css={liveCss}
-                    javascriptError={
-                      outputFailures.javascript?.scriptId === scriptId
-                        ? outputFailures.javascript.message
-                        : null
-                    }
-                    cssError={
-                      outputFailures.css?.scriptId === scriptId
-                        ? outputFailures.css.message
-                        : null
-                    }
+                    javascript={liveJs.code}
+                    css={liveCss.code}
+                    javascriptError={liveJs.error}
+                    cssError={liveCss.error}
                     isCollapsed={isDrawerCollapsed}
                     onToggleCollapse={onToggleDrawer}
                     editorInstances={{

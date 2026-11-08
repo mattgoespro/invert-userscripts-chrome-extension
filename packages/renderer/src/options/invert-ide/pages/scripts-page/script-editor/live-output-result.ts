@@ -1,10 +1,5 @@
+import type { LiveBuildOutput } from "@/shared/hooks/useLiveCompiledOutput";
 import type { UserscriptCompileResult } from "@shared/model";
-
-export interface LiveBuildOutput {
-  code: string;
-  /** Why the build failed, or null when `code` is its real output. */
-  error: string | null;
-}
 
 const UNKNOWN_BUILD_ERROR = "The build failed without an error message.";
 

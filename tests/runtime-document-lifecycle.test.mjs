@@ -172,22 +172,84 @@ async function cssRuntime(tabs, id = "styled") {
   };
 }
 
-test("same-document loading keeps CSS bookmarks; a new document or closed tab drops them", async () => {
+test("navigation keeps each document's CSS bookmarks; a closed tab drops them", async () => {
   const tabs = [{ id: 201, url: URL }];
   await withRuntime(await cssRuntime(tabs), async (h) => {
     await prepareTabForInjection(201);
     await setCssBookmark(201, "styled", "css", "doc-201");
     await prepareTabForInjection(201);
-    assert.equal(await getCssBookmark(201, "styled"), "css");
+    assert.equal(await getCssBookmark(201, "styled", "doc-201"), "css");
 
     h.frames[201] = { documentId: "doc-201b", url: URL };
     await prepareTabForInjection(201);
-    assert.equal(await getCssBookmark(201, "styled"), undefined);
+    assert.equal(await getCssBookmark(201, "styled", "doc-201b"), undefined);
+    assert.equal(await getCssBookmark(201, "styled", "doc-201"), "css");
 
     await setCssBookmark(201, "styled", "css", "doc-201b");
     delete h.frames[201];
     await prepareTabForInjection(201);
     assert.equal(await getCssBookmark(201, "styled"), undefined);
+  });
+});
+
+test("a page restored from the back/forward cache replaces and removes its own CSS", async () => {
+  const runtime = await cssRuntime([{ id: 205, url: URL }], "restored");
+  await withRuntime(runtime, async (h) => {
+    const d1 = { documentId: "doc-205", url: URL };
+    await prepareTabForInjection(205);
+    await reconcileStylesForScripts(["restored"]);
+
+    h.frames[205] = { documentId: "doc-205b", url: URL };
+    await prepareTabForInjection(205);
+    await reconcileStylesForScripts(["restored"]);
+
+    h.frames[205] = d1;
+    await prepareTabForInjection(205);
+    const edited = runtime.scripts.restored;
+    edited.code.source.scss = "b{}";
+    h.scripts = { restored: edited };
+    h.artifacts = { restored: await artifactFor(edited, "", "b{}") };
+    await reconcileStylesForScripts(["restored"]);
+    assert.deepEqual(h.removed, [
+      { tabId: 205, doc: "doc-205", css: "body{color:red}" },
+    ]);
+    assert.deepEqual(h.inserted.at(-1), {
+      tabId: 205,
+      doc: "doc-205",
+      css: "b{}",
+    });
+
+    h.scripts = { restored: { ...edited, enabled: false } };
+    assert.deepEqual(await removeScriptFromMatchingTabs("restored"), {
+      removedTabCount: 1,
+    });
+    assert.deepEqual(h.removed.at(-1), {
+      tabId: 205,
+      doc: "doc-205",
+      css: "b{}",
+    });
+    assert.equal(
+      await getCssBookmark(205, "restored", "doc-205b"),
+      "body{color:red}",
+      "the other cached document keeps its own bookmark"
+    );
+  });
+});
+
+test("CSS bookmarks keep at most 16 documents per tab, newest first", async () => {
+  await withRuntime(await cssRuntime([{ id: 206, url: URL }]), async () => {
+    for (let index = 0; index < 20; index++) {
+      await setCssBookmark(206, "styled", "css" + index, "d" + index);
+    }
+    await setCssBookmark(206, "styled", "again", "d4");
+    await setCssBookmark(206, "styled", "css20", "d20");
+    await setCssBookmark(207, "styled", "other", "x");
+    assert.equal(await getCssBookmark(206, "styled", "d3"), undefined);
+    assert.equal(await getCssBookmark(206, "styled", "d5"), undefined);
+    assert.equal(await getCssBookmark(206, "styled", "d4"), "again");
+    assert.equal(await getCssBookmark(206, "styled", "d6"), "css6");
+    assert.equal(await getCssBookmark(206, "styled", "d20"), "css20");
+    assert.equal(await getCssBookmark(207, "styled", "x"), "other");
   });
 });
 

@@ -31,6 +31,14 @@ interface BuildWorkerResponse {
   error?: string;
 }
 
+/**
+ * Syntax errors whose output still does what the script meant: legacy octal
+ * literals (`0755`, 1121) and decimals with a leading zero (`08`, 1489), which
+ * TypeScript rewrites to their values. Invalid characters (1127) are not here:
+ * dropping one can change the meaning, as `price × qty` becomes `price, qty`.
+ */
+const TolerableSyntaxErrorCodes = new Set([1121, 1489]);
+
 function formatDiagnostic(diagnostic: Diagnostic): string {
   const message = flattenDiagnosticMessageText(diagnostic.messageText, "\n");
   if (!diagnostic.file || diagnostic.start === undefined) {
@@ -81,9 +89,12 @@ self.addEventListener("message", (event: MessageEvent<BuildWorkerRequest>) => {
         reportDiagnostics: true,
       });
       // transpileModule still emits for unparsable source, so its output cannot
-      // be published as a successful build.
+      // be published as a successful build. Some errors still emit what the
+      // script meant, and builds accepted them before syntax errors were checked.
       const errors = (transpiled.diagnostics ?? []).filter(
-        (diagnostic) => diagnostic.category === DiagnosticCategory.Error
+        (diagnostic) =>
+          diagnostic.category === DiagnosticCategory.Error &&
+          !TolerableSyntaxErrorCodes.has(diagnostic.code)
       );
       if (errors.length > 0) {
         throw new Error(errors.map(formatDiagnostic).join("\n"));
