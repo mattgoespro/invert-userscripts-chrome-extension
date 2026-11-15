@@ -36,14 +36,20 @@ export function attachErrorLens(
         position: message.position,
         preference: [monaco.editor.ContentWidgetPositionPreference.EXACT],
       }),
-      beforeRender: () => {
-        const anchor = editor.getScrolledVisiblePosition(message.position);
-        const layout = editor.getLayoutInfo();
+      // Size from the coordinate Monaco hands to afterRender. Querying positions
+      // during render (getScrolledVisiblePosition) forces a nested synchronous
+      // render that re-enters this widget until the stack overflows.
+      afterRender: (_preference, coordinate) => {
+        if (!coordinate) {
+          return;
+        }
         // A content widget stays outside text layout. Restrict its width to the
         // remaining viewport so it never wraps the code or covers another pane.
-        container.style.width = `${anchor ? Math.max(0, layout.contentLeft + layout.contentWidth - anchor.left - 8) : 0}px`;
+        // coordinate.left is in unscrolled content space.
+        const visibleRight =
+          editor.getScrollLeft() + editor.getLayoutInfo().contentWidth;
+        container.style.width = `${Math.max(0, visibleRight - coordinate.left - 8)}px`;
         editor.applyFontInfo(node);
-        return null;
       },
     };
     return message;
