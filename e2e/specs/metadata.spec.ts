@@ -30,6 +30,72 @@ test.describe("Scripts — metadata", () => {
     });
   });
 
+  test("pasting a list adds every valid URL pattern and keeps the invalid ones", async ({
+    optionsPage,
+    clearStorage,
+    seedStorage,
+  }) => {
+    const script = buildUserscript({ name: "PasteList", urlPatterns: [] });
+    await clearStorage(optionsPage);
+    await seedStorage(optionsPage, { [`userscript:${script.id}`]: script });
+    await optionsPage.reload();
+
+    const options = new OptionsPage(optionsPage);
+    const scripts = new ScriptsPage(optionsPage);
+    await options.waitForReady();
+    await scripts.selectScript("PasteList");
+    const list = await scripts.urlPatternList();
+    const input = optionsPage.getByRole("textbox", { name: "Add URL pattern" });
+
+    // A real paste event carries the line breaks a single-line input would drop.
+    await input.focus();
+    await input.evaluate((element) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData(
+        "text/plain",
+        "https://a.example.com/*\nhttps://b.example.com/*, example.org; *://c.example.com/path"
+      );
+      element.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    });
+
+    for (const pattern of [
+      "https://a.example.com/*",
+      "https://b.example.com/*",
+      "*://c.example.com/path",
+    ]) {
+      await expect(list).toContainText(pattern, { timeout: 15_000 });
+    }
+    await expect(input).toHaveValue("example.org");
+    await expect(
+      optionsPage
+        .getByRole("alert")
+        .filter({ hasText: "This isn't a valid pattern" })
+    ).toContainText("(added the other 3)");
+
+    // Typing a list and pressing Enter adds them all too; a duplicate is skipped.
+    await input.fill("https://d.example.com/* https://a.example.com/*");
+    await input.press("Enter");
+    await expect(list).toContainText("https://d.example.com/*", {
+      timeout: 15_000,
+    });
+    await expect(input).toHaveValue("");
+    await expect(list.getByText("https://a.example.com/*")).toHaveCount(1);
+
+    await optionsPage.reload();
+    await options.waitForReady();
+    await scripts.selectScript("PasteList");
+    await expect(await scripts.urlPatternList()).toContainText(
+      "https://d.example.com/*",
+      { timeout: 10_000 }
+    );
+  });
+
   test("seeding a script with URL patterns shows them immediately", async ({
     optionsPage,
     clearStorage,
@@ -74,7 +140,7 @@ test.describe("Scripts — metadata", () => {
 
     await options.waitForReady();
     await scripts.selectScript("SharedScript");
-    await scripts.openOptionsPanel();
+    await scripts.openDetailsSection("Share as a module");
 
     const moduleNameInput = optionsPage.getByPlaceholder("module-name");
     await expect(moduleNameInput).toBeVisible();
@@ -102,7 +168,7 @@ test.describe("Scripts — metadata", () => {
     await options.waitForReady();
     await scripts.selectScript("RunAtScript");
     await expect(optionsPage.getByTestId("script-setup-banner")).toHaveCount(0);
-    await scripts.openOptionsPanel();
+    await scripts.openDetailsSection("When it runs");
 
     const runAtSelect = optionsPage.getByTestId("run-at-select");
     await expect(
@@ -117,7 +183,7 @@ test.describe("Scripts — metadata", () => {
     await optionsPage.reload();
     await options.waitForReady();
     await scripts.selectScript("RunAtScript");
-    await scripts.openOptionsPanel();
+    await scripts.openDetailsSection("When it runs");
     await expect(
       optionsPage
         .getByTestId("run-at-select")

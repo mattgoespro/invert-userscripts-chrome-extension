@@ -1,5 +1,9 @@
 import { test, expect } from "../fixtures";
 import { OptionsPage } from "../page-objects";
+import {
+  allowUserScriptsToggle,
+  isUserScriptsAllowed,
+} from "../helpers/user-scripts-permission";
 
 test("permission notice overlays the whole IDE, supports editing, and closes when permission is granted", async ({
   optionsPage,
@@ -9,8 +13,8 @@ test("permission notice overlays the whole IDE, supports editing, and closes whe
   test.setTimeout(60_000);
   const details = await extensionContext.newPage();
   await details.goto("chrome://extensions/?id=" + extensionId);
-  const toggle = details.getByRole("button", { name: /^Allow User Scripts/ });
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const toggle = allowUserScriptsToggle(details);
+  await expect.poll(() => isUserScriptsAllowed(toggle)).toBe(true);
   await toggle.click();
   try {
     await optionsPage.bringToFront();
@@ -64,12 +68,12 @@ test("permission notice overlays the whole IDE, supports editing, and closes whe
     await open.click();
     const opened = await created;
     await opened.waitForURL("chrome://extensions/?id=" + extensionId);
-    await opened.getByRole("button", { name: /^Allow User Scripts/ }).click();
+    await allowUserScriptsToggle(opened).click();
     await optionsPage.bringToFront();
     await expect(overlay).toBeHidden({ timeout: 10_000 });
     await opened.close();
   } finally {
-    if ((await toggle.getAttribute("aria-pressed")) !== "true") {
+    if (!(await isUserScriptsAllowed(toggle))) {
       await toggle.click();
     }
     await details.close();

@@ -173,6 +173,19 @@ export class ScriptsPage {
     await expect(drawer).toBeVisible();
   }
 
+  /** Expand a collapsible Script details section (no-op when already open). */
+  async openDetailsSection(title: string) {
+    await this.openOptionsPanel();
+    const toggle = this.page
+      .getByRole("dialog", { name: "Script details" })
+      .getByRole("heading", { name: title })
+      .getByRole("button");
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+      await toggle.click();
+    }
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  }
+
   /** Close the Script details panel. */
   async closeOptionsPanel() {
     await this.page.getByTitle("Close details panel").click();
@@ -180,7 +193,7 @@ export class ScriptsPage {
 
   /** Set the module name for sharing (opens options panel, fills field, closes). */
   async setModuleName(moduleName: string) {
-    await this.openOptionsPanel();
+    await this.openDetailsSection("Share as a module");
     const input = this.page.getByPlaceholder("module-name");
     await input.fill(moduleName);
     await input.press("Tab");

@@ -8,6 +8,7 @@ import {
   updateModule,
 } from "@/shared/store/slices/modules";
 import { Button } from "@/shared/components/button/Button";
+import { PageHeader } from "@/shared/components/page-header/PageHeader";
 import { Typography } from "@/shared/components/typography/Typography";
 import {
   selectAllUserscripts,
@@ -137,32 +138,29 @@ export function ModulesPage() {
   );
 
   return (
-    <div className="scrollbar-thin-6 min-w-0 flex-1 overflow-y-auto p-(--page-padding)">
-      <div className="mx-auto flex max-w-6xl flex-col gap-xl">
-        <div className="flex flex-wrap items-end justify-between gap-md">
-          <div className="flex flex-col gap-1">
-            <Typography variant="subtitle">Modules</Typography>
-            <Typography variant="body">
-              CDN libraries your scripts can load, and the shared scripts they
-              can import.
-            </Typography>
-          </div>
-          <div className="flex items-center gap-2">
-            {typedModules.length > 0 && (
-              <Button
-                variant="secondary"
-                onClick={() => void runTypesValidation(moduleList)}
-                disabled={checkingTypes}
-              >
-                {checkingTypes && (
-                  <LoaderCircleIcon size={14} className="animate-spin" />
-                )}
-                {checkingTypes ? "Checking types…" : "Re-check types"}
-              </Button>
-            )}
-            <Button onClick={() => setDialogOpen(true)}>Add module</Button>
-          </div>
-        </div>
+    <div className="scrollbar-thin-6 min-w-0 flex-1 overflow-y-auto px-md py-(--page-padding)">
+      <div className="flex max-w-6xl flex-col gap-xl">
+        <PageHeader
+          title="Modules"
+          description="CDN libraries your scripts can load, and the shared scripts they can import."
+          actions={
+            <div className="flex shrink-0 items-center gap-2">
+              {typedModules.length > 0 && (
+                <Button
+                  variant="secondary"
+                  onClick={() => void runTypesValidation(moduleList)}
+                  disabled={checkingTypes}
+                >
+                  {checkingTypes && (
+                    <LoaderCircleIcon size={14} className="animate-spin" />
+                  )}
+                  {checkingTypes ? "Checking types…" : "Re-check types"}
+                </Button>
+              )}
+              <Button onClick={() => setDialogOpen(true)}>Add module</Button>
+            </div>
+          }
+        />
         <div className="overflow-hidden rounded-panel border border-border bg-surface-raised">
           <table className="w-full table-fixed border-collapse text-left text-base">
             <thead>

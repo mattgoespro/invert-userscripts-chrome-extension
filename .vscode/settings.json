@@ -84,7 +84,8 @@
     "**/*.md": true,
     "**/.vscode/**": true,
     "**/dist/**": true,
-    "**/examples/**": true,
+    "**/e2e/**": true,
+    // "**/examples/**": true,
     "pnpm-lock.yaml": true
   },
   "tailwindCSS.includeLanguages": {

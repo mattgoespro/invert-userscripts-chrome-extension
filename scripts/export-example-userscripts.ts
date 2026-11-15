@@ -3,6 +3,13 @@ import path from "path";
 import * as sass from "sass";
 import ts from "typescript";
 import { fileURLToPath } from "url";
+import {
+  planUserscriptsImport,
+  stringifyUserscriptsTransferFile,
+  validateUserscriptsTransferFile,
+  type UserscriptImportEntry,
+  type UserscriptsTransferFile,
+} from "../packages/renderer/src/shared/store/slices/userscripts/transfer.userscripts.js";
 
 /** The backup version that the User JavaScript and CSS extension reads. */
 const UJS_BACKUP_VERSION = 11;
@@ -110,11 +117,47 @@ const RULE_SETTINGS: Record<string, ExampleRuleSettings> = {
   },
 };
 
+type ExportFormat = "ujs" | "invert";
+
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 const sourceDirectory = path.join(repositoryRoot, "examples/userscripts");
-const outputPath = process.argv[2]
-  ? path.resolve(process.argv[2])
-  : path.join(repositoryRoot, "temp/example-userscripts.json");
+
+function parseArguments(args: string[]): {
+  format: ExportFormat;
+  outputPath: string;
+} {
+  let format: ExportFormat = "ujs";
+  let output: string | undefined;
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    const value = arg.startsWith("--format=")
+      ? arg.slice("--format=".length)
+      : arg === "--format"
+        ? args[++index]
+        : undefined;
+
+    if (value === undefined) {
+      output = arg;
+    } else if (value === "ujs" || value === "invert") {
+      format = value;
+    } else {
+      throw new Error(`Unknown format "${value}". Use "ujs" or "invert".`);
+    }
+  }
+
+  return {
+    format,
+    outputPath: output
+      ? path.resolve(output)
+      : path.join(
+          repositoryRoot,
+          format === "invert"
+            ? "temp/example-userscripts.invert.json"
+            : "temp/example-userscripts.json"
+        ),
+  };
+}
 
 /**
  * IDs stay the same between exports, so importing again updates these rules
@@ -165,14 +208,95 @@ function resolveRuleLibs(
   });
 }
 
-function exportExampleUserscripts(): void {
-  const exampleNames = new Set(
+function readExampleNames(): Set<string> {
+  return new Set(
     fs
       .readdirSync(sourceDirectory)
       .filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts"))
       .map((file) => file.replace(/\.ts$/, ""))
       .sort((left, right) => left.localeCompare(right))
   );
+}
+
+function readOptionalSource(fileName: string): string {
+  const filePath = path.join(sourceDirectory, fileName);
+  return fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8") : "";
+}
+
+/**
+ * Builds the Invert IDE transfer file. Shared rules become shared modules named
+ * after their stem, example dependencies become shared imports, and
+ * `atStartJS` runs before page load. External libraries are left out because
+ * Invert global modules are per-install; add them in the Modules page.
+ */
+function buildInvertTransferFile(
+  exampleNames: Set<string>
+): UserscriptsTransferFile {
+  const userscripts = [...exampleNames].map((name): UserscriptImportEntry => {
+    const settings = RULE_SETTINGS[name] ?? DEFAULT_RULE_SETTINGS;
+
+    return {
+      name,
+      enabled: false,
+      urlPatterns: [],
+      runAt: settings.flags.includes("atStartJS")
+        ? "beforePageLoad"
+        : "afterPageLoad",
+      moduleName: settings.flags.includes("shared") ? name : "",
+      sources: {
+        typescript: readOptionalSource(`${name}.ts`),
+        "typescript-declarations": readOptionalSource(`${name}.global.d.ts`),
+        scss: readOptionalSource(`${name}.scss`),
+      },
+      sharedImports: settings.libs.filter((lib) => {
+        if (exampleNames.has(lib)) {
+          return true;
+        }
+        if (!EXTERNAL_LIBRARIES[lib]) {
+          throw new Error(`${name}: unknown library "${lib}"`);
+        }
+        return false;
+      }),
+      globalModuleImports: [],
+    };
+  });
+  const validation = validateUserscriptsTransferFile({
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    title: "Userscripts",
+    userscripts,
+  });
+  if (!validation.file) {
+    throw new Error(validation.errors.join("\n"));
+  }
+  const plan = planUserscriptsImport(validation.file, [], {});
+  if (plan.errors.length > 0) {
+    throw new Error(plan.errors.join("\n"));
+  }
+
+  return validation.file;
+}
+
+function exportExampleUserscripts(format: ExportFormat, outputPath: string) {
+  const exampleNames = readExampleNames();
+
+  if (format === "invert") {
+    const file = buildInvertTransferFile(exampleNames);
+    fs.ensureDirSync(path.dirname(outputPath));
+    fs.writeFileSync(
+      outputPath,
+      `${stringifyUserscriptsTransferFile(file)}\n`,
+      "utf8"
+    );
+    console.log(
+      `Exported ${file.userscripts.length} userscripts to ${outputPath}`
+    );
+    return;
+  }
+
+  exportUjsBackup(exampleNames, outputPath);
+}
+
+function exportUjsBackup(exampleNames: Set<string>, outputPath: string): void {
   const now = Date.now();
   const backup: UjsBackup = {
     info: {
@@ -226,7 +350,8 @@ function exportExampleUserscripts(): void {
 }
 
 try {
-  exportExampleUserscripts();
+  const { format, outputPath } = parseArguments(process.argv.slice(2));
+  exportExampleUserscripts(format, outputPath);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;

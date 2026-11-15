@@ -1,6 +1,7 @@
 import path from "path";
 import { test, expect, buildUserscript } from "../fixtures";
 import { OptionsPage, ScriptsPage } from "../page-objects";
+import { readStoredUserscripts } from "../helpers/chrome-sync";
 
 const FIXTURE_FILE = path.join(import.meta.dirname, "../fixtures/scripts.json");
 
@@ -85,4 +86,74 @@ test.describe("Scripts — import / export", () => {
       timeout: 15_000,
     });
   });
+
+  for (const resolution of ["Rename", "Replace"] as const) {
+    test(`resolves a name conflict by choosing ${resolution}`, async ({
+      optionsPage,
+      clearStorage,
+      seedStorage,
+    }) => {
+      const existing = buildUserscript({ name: "FixtureScript" });
+      await clearStorage(optionsPage);
+      await seedStorage(optionsPage, {
+        [`userscript:${existing.id}`]: existing,
+      });
+      await optionsPage.reload();
+
+      const options = new OptionsPage(optionsPage);
+      const scripts = new ScriptsPage(optionsPage);
+      await options.waitForReady();
+      await scripts.openImportDialog();
+
+      const chooserPromise = optionsPage.waitForEvent("filechooser");
+      await optionsPage
+        .getByRole("textbox", { name: "Select userscripts file" })
+        .click();
+      await (await chooserPromise).setFiles(FIXTURE_FILE);
+
+      const choices = optionsPage.getByRole("radiogroup", {
+        name: "Resolve name conflict for FixtureScript",
+      });
+      // Renaming is the non-destructive default.
+      await expect(
+        choices.getByRole("radio", { name: "Rename" })
+      ).toHaveAttribute("aria-checked", "true", { timeout: 10_000 });
+      await expect(optionsPage.getByRole("dialog")).toContainText(
+        'Imported as "FixtureScript (1)"'
+      );
+      await choices.getByRole("radio", { name: resolution }).click();
+
+      await optionsPage.getByRole("button", { name: /^Import$/i }).click();
+      await optionsPage
+        .locator("[role='dialog']")
+        .waitFor({ state: "hidden", timeout: 30_000 });
+
+      if (resolution === "Rename") {
+        await expect(scripts.scriptListPanel).toContainText(
+          "FixtureScript (1)",
+          { timeout: 15_000 }
+        );
+        await expect(
+          scripts.scriptListPanel.getByText("FixtureScript", { exact: true })
+        ).toHaveCount(1);
+      } else {
+        await expect
+          .poll(async () =>
+            (await readStoredUserscripts(optionsPage)).map(
+              ({ id, name, typescript }) => ({ id, name, typescript })
+            )
+          )
+          .toEqual([
+            {
+              id: existing.id,
+              name: "FixtureScript",
+              typescript: "console.log('hello from FixtureScript');",
+            },
+          ]);
+        await expect(scripts.scriptListPanel).not.toContainText(
+          "FixtureScript (1)"
+        );
+      }
+    });
+  }
 });

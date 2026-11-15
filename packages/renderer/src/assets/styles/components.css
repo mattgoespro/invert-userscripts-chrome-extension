@@ -191,6 +191,10 @@
     box-shadow: inset 2px 0 currentColor;
   }
 
+  .monaco-editor .error-lens-widget {
+    pointer-events: none;
+  }
+
   .monaco-editor .error-lens-message {
     display: block;
     box-sizing: border-box;
@@ -200,7 +204,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-style: normal;
-    cursor: default;
     user-select: none;
   }
 

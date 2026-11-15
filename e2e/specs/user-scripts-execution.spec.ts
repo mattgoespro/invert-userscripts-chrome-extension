@@ -1,5 +1,9 @@
 import { test, expect, buildUserscript } from "../fixtures";
 import {
+  allowUserScriptsToggle,
+  isUserScriptsAllowed,
+} from "../helpers/user-scripts-permission";
+import {
   buildCompiledLocalEntry,
   sendApplyScripts,
 } from "../helpers/injection";
@@ -54,8 +58,8 @@ test("revoking Allow User Scripts rejects the real browser API while the IDE sta
 }) => {
   const details = await extensionContext.newPage();
   await details.goto("chrome://extensions/?id=" + extensionId);
-  const toggle = details.getByRole("button", { name: /^Allow User Scripts/ });
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const toggle = allowUserScriptsToggle(details);
+  await expect.poll(() => isUserScriptsAllowed(toggle)).toBe(true);
   await toggle.click();
   const allowed = await optionsPage.evaluate(async () => {
     try {

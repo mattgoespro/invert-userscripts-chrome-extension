@@ -231,12 +231,13 @@ function getTransferModulePath(moduleName: string): string {
   return sanitizeModuleName(moduleName.trim());
 }
 
+/**
+ * Validates the file on its own. Checks against the workspace (name conflicts,
+ * module paths, shared imports) belong to {@link planUserscriptsImport}.
+ */
 export function validateUserscriptsTransferFile(
   value: unknown,
-  options?: {
-    globalModules?: GlobalModules;
-    existingSharedModuleNames?: Iterable<string>;
-  }
+  options?: { globalModules?: GlobalModules }
 ): UserscriptsTransferValidationResult {
   const errors: string[] = [];
 
@@ -288,47 +289,6 @@ export function validateUserscriptsTransferFile(
     );
   }
 
-  const existingModulePaths = new Set(
-    [...(options?.existingSharedModuleNames ?? [])]
-      .map(getTransferModulePath)
-      .filter((modulePath) => modulePath.length > 0)
-  );
-
-  for (const modulePath of importedModulePaths) {
-    if (existingModulePaths.has(modulePath)) {
-      errors.push(
-        `Module path \"${modulePath}\" is already used by an existing script. Rename it in the file or in this workspace before importing.`
-      );
-    }
-  }
-
-  const resolvableModulePaths = new Set([
-    ...importedModulePaths,
-    ...existingModulePaths,
-  ]);
-
-  for (const script of file.userscripts) {
-    // Source specifiers are already paths and only resolve verbatim. The
-    // explicit list holds module names, which resolve through their paths.
-    const sourceImports = new Set(
-      getSharedImportModuleNames(script.sources.typescript)
-    );
-
-    for (const sharedImport of getEffectiveTransferSharedImports(script)) {
-      const modulePath = sourceImports.has(sharedImport)
-        ? sharedImport
-        : getTransferModulePath(sharedImport);
-
-      if (resolvableModulePaths.has(modulePath)) {
-        continue;
-      }
-
-      errors.push(
-        `Script \"${script.name}\" references unknown shared module \"${sharedImport}\".`
-      );
-    }
-  }
-
   const missingGlobalModuleIds = options?.globalModules
     ? dedupeAndSort(
         file.userscripts.flatMap((script) =>
@@ -344,6 +304,217 @@ export function validateUserscriptsTransferFile(
     missingGlobalModuleIds,
     file: errors.length === 0 ? file : undefined,
   };
+}
+
+export type ImportConflictResolution = "replace" | "rename";
+
+/** Keyed by the index of the conflicting entry in the transfer file. */
+export type ImportConflictResolutions = Record<
+  number,
+  ImportConflictResolution
+>;
+
+type ExistingImportTarget = Pick<
+  Userscript,
+  "id" | "name" | "moduleName" | "createdAt" | "sharedScripts"
+>;
+
+export type UserscriptImportConflict = {
+  index: number;
+  name: string;
+  existingScriptId: string;
+};
+
+export type PlannedUserscriptImport = {
+  entry: UserscriptImportEntry;
+  /** The existing script this entry overwrites, keeping its ID. */
+  replaceScriptId?: string;
+};
+
+export type UserscriptsImportPlan = {
+  errors: string[];
+  warnings: string[];
+  entries: PlannedUserscriptImport[];
+};
+
+/** File entries whose name matches an existing script, oldest match first. */
+export function findUserscriptImportConflicts(
+  file: UserscriptsTransferFile,
+  existingScripts: Iterable<ExistingImportTarget>
+): UserscriptImportConflict[] {
+  const existingByName = new Map<string, ExistingImportTarget>();
+  for (const script of [...existingScripts].sort(
+    (left, right) => left.createdAt - right.createdAt
+  )) {
+    const name = script.name.trim();
+    if (!existingByName.has(name)) {
+      existingByName.set(name, script);
+    }
+  }
+
+  return file.userscripts.flatMap((entry, index) => {
+    const existing = existingByName.get(entry.name.trim());
+    return existing
+      ? [{ index, name: entry.name.trim(), existingScriptId: existing.id }]
+      : [];
+  });
+}
+
+function nextFreeSuffix(isTaken: (index: number) => boolean): number {
+  let index = 1;
+  while (isTaken(index)) {
+    index += 1;
+  }
+  return index;
+}
+
+/**
+ * Applies the chosen conflict resolutions and validates the result against the
+ * workspace. Renamed entries get the lowest free ` (<index>)` suffix, and a
+ * module path suffix when their module path is taken.
+ */
+export function planUserscriptsImport(
+  file: UserscriptsTransferFile,
+  existingScripts: Iterable<ExistingImportTarget>,
+  resolutions: ImportConflictResolutions
+): UserscriptsImportPlan {
+  const existing = [...existingScripts];
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const conflicts = new Map(
+    findUserscriptImportConflicts(file, existing).map((conflict) => [
+      conflict.index,
+      conflict,
+    ])
+  );
+  const replacedIds = new Set<string>();
+  const entries: PlannedUserscriptImport[] = file.userscripts.map(
+    (entry, index) => {
+      const conflict = conflicts.get(index);
+      if (!conflict) {
+        return { entry };
+      }
+      const resolution = resolutions[index];
+      if (resolution === "replace") {
+        if (replacedIds.has(conflict.existingScriptId)) {
+          errors.push(
+            `Only one imported script can replace "${conflict.name}". Rename the others.`
+          );
+        }
+        replacedIds.add(conflict.existingScriptId);
+        return { entry, replaceScriptId: conflict.existingScriptId };
+      }
+      if (resolution !== "rename") {
+        errors.push(
+          `Choose whether to replace or rename "${conflict.name}" before importing.`
+        );
+      }
+      return { entry };
+    }
+  );
+
+  const remaining = existing.filter((script) => !replacedIds.has(script.id));
+  const remainingPaths = new Map(
+    remaining
+      .map(
+        (script) => [getTransferModulePath(script.moduleName), script] as const
+      )
+      .filter(([modulePath]) => modulePath.length > 0)
+  );
+  const takenNames = new Set([
+    ...existing.map((script) => script.name.trim()),
+    ...file.userscripts.map((entry) => entry.name.trim()),
+  ]);
+  const takenPaths = new Set([
+    ...remainingPaths.keys(),
+    ...file.userscripts
+      .filter(
+        (_, index) => !conflicts.has(index) || resolutions[index] !== "rename"
+      )
+      .map((entry) => getTransferModulePath(entry.moduleName))
+      .filter((modulePath) => modulePath.length > 0),
+  ]);
+
+  for (const [index, planned] of entries.entries()) {
+    if (!conflicts.has(index) || resolutions[index] !== "rename") {
+      continue;
+    }
+    const base = planned.entry.name.trim().replace(/\s\(\d+\)$/, "");
+    const nameSuffix = nextFreeSuffix((suffix) =>
+      takenNames.has(`${base} (${suffix})`)
+    );
+    const name = `${base} (${nameSuffix})`;
+    takenNames.add(name);
+
+    let moduleName = planned.entry.moduleName.trim();
+    const modulePath = getTransferModulePath(moduleName);
+    if (modulePath && takenPaths.has(modulePath)) {
+      const pathSuffix = nextFreeSuffix((suffix) =>
+        takenPaths.has(getTransferModulePath(`${moduleName}-${suffix}`))
+      );
+      moduleName = `${moduleName}-${pathSuffix}`;
+      warnings.push(
+        `"${name}" will use module path "${getTransferModulePath(moduleName)}". Imports of "scripts/${modulePath}/main" keep resolving to the existing module.`
+      );
+    }
+    if (modulePath) {
+      takenPaths.add(getTransferModulePath(moduleName));
+    }
+    entries[index] = { entry: { ...planned.entry, name, moduleName } };
+  }
+
+  const importedPaths = new Set<string>();
+  for (const { entry, replaceScriptId } of entries) {
+    const modulePath = getTransferModulePath(entry.moduleName);
+    if (!modulePath) {
+      continue;
+    }
+    importedPaths.add(modulePath);
+    const owner = remainingPaths.get(modulePath);
+    if (owner) {
+      errors.push(
+        `Module path "${modulePath}" is already used by "${owner.name}". Rename it in the file or in this workspace before importing.`
+      );
+    }
+    const replaced = replaceScriptId
+      ? existing.find((script) => script.id === replaceScriptId)
+      : undefined;
+    const previousPath = replaced
+      ? getTransferModulePath(replaced.moduleName)
+      : "";
+    const dependents = remaining.filter((script) =>
+      script.sharedScripts?.includes(replaceScriptId ?? "")
+    ).length;
+    if (previousPath && previousPath !== modulePath && dependents > 0) {
+      warnings.push(
+        `Replacing "${entry.name.trim()}" changes its module path from "${previousPath}" to "${modulePath}"; ${dependents} existing script${dependents === 1 ? "" : "s"} import the old path.`
+      );
+    }
+  }
+
+  const resolvableModulePaths = new Set([
+    ...importedPaths,
+    ...remainingPaths.keys(),
+  ]);
+  for (const { entry } of entries) {
+    // Source specifiers are already paths and only resolve verbatim. The
+    // explicit list holds module names, which resolve through their paths.
+    const sourceImports = new Set(
+      getSharedImportModuleNames(entry.sources.typescript)
+    );
+    for (const sharedImport of getEffectiveTransferSharedImports(entry)) {
+      const modulePath = sourceImports.has(sharedImport)
+        ? sharedImport
+        : getTransferModulePath(sharedImport);
+      if (!resolvableModulePaths.has(modulePath)) {
+        errors.push(
+          `Script "${entry.name}" references unknown shared module "${sharedImport}".`
+        );
+      }
+    }
+  }
+
+  return { errors: dedupeAndSort(errors), warnings, entries };
 }
 
 export function buildUserscriptsTransferFile(

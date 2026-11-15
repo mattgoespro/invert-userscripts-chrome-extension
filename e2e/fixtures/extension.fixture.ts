@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import os from "os";
 import path from "path";
+import { ensureUserScriptsAllowed } from "../helpers/user-scripts-permission";
 
 const EXTENSION_DIST_PATH = path.resolve(import.meta.dirname, "../../dist");
 const extensionIds = new WeakMap<BrowserContext, string>();
@@ -67,6 +68,11 @@ export const extensionTest = test.extend<
       const context = await chromium.launchPersistentContext(userDataDir, {
         headless: false,
         bypassCSP: false,
+        // Lets a local run use an already-installed Chromium build.
+        executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
+        // Playwright turns the back/forward cache off; Chrome users have it on,
+        // and restored pages must keep their injected scripts' state.
+        ignoreDefaultArgs: ["--disable-back-forward-cache"],
         args: [
           ...(headless ? ["--headless=new"] : []),
           "--no-first-run",
@@ -87,13 +93,7 @@ export const extensionTest = test.extend<
       });
       const details = await context.newPage();
       await details.goto("chrome://extensions/?id=" + id);
-      const allow = details.getByRole("button", {
-        name: /^Allow User Scripts/,
-      });
-      await allow.waitFor();
-      if ((await allow.getAttribute("aria-pressed")) !== "true") {
-        await allow.click();
-      }
+      await ensureUserScriptsAllowed(details);
       await details.close();
 
       await use(context);

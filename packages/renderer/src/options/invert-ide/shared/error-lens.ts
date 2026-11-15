@@ -22,12 +22,14 @@ export function attachErrorLens(
 
   const createMessage = (line: number): ErrorLensMessage => {
     const container = document.createElement("div");
+    // The message overlays the empty area after the line, so it must let pointer
+    // events reach the text beneath; the line decoration still shows its hover.
+    container.className = "error-lens-widget";
     const node = document.createElement("span");
     container.appendChild(node);
     const message: ErrorLensMessage = {
       position: { lineNumber: line, column: 1 },
       node,
-      suppressMouseDown: true,
       getId: () => `${editor.getId()}.error-lens.${line}`,
       getDomNode: () => container,
       getPosition: () => ({
@@ -116,7 +118,6 @@ export function attachErrorLens(
       message.position = { lineNumber: line, column: endColumn };
       message.node.className = `error-lens-message error-lens-${severity}`;
       message.node.textContent = summary;
-      message.node.title = messages.join("\n");
       if (!existing) {
         messagesByLine.set(line, message);
         editor.addContentWidget(message);

@@ -1,6 +1,7 @@
 import { IconButton } from "@/shared/components/icon-button/IconButton";
 import { ResizeHandle } from "@/shared/components/resize-handle/ResizeHandle";
 import { useToast } from "@/shared/components/toast/ToastProvider";
+import { PageHeader } from "@/shared/components/page-header/PageHeader";
 import { Typography } from "@/shared/components/typography/Typography";
 import { useAppDispatch, useAppSelector } from "@/shared/store/hooks";
 import {
@@ -11,8 +12,8 @@ import { selectUserscript } from "@/shared/store/select-userscript";
 import {
   buildUserscriptsTransferFile,
   stringifyUserscriptsTransferFile,
-  UserscriptsTransferFile,
 } from "@/shared/store/slices/userscripts/transfer.userscripts";
+import type { ImportUserscriptsArgs } from "@/shared/store/slices/userscripts/thunks.import";
 import { LoaderCircleIcon, PlusIcon, SearchIcon } from "lucide-react";
 import clsx from "clsx";
 import { useCallback, useMemo, useState } from "react";
@@ -33,6 +34,7 @@ import {
 } from "@/shared/store/slices/ui";
 import { ImportUserscriptsDialog } from "./import-userscripts-dialog/ImportUserscriptsDialog";
 import { ScriptsActionsMenu } from "./scripts-actions-menu/ScriptsActionsMenu";
+import { ScriptsSortMenu } from "./scripts-sort-menu/ScriptsSortMenu";
 
 type ScriptListFilter = "all" | "problems" | "off";
 
@@ -151,20 +153,21 @@ export function ScriptsPage() {
   }, [scripts, toast]);
 
   const onImportScripts = useCallback(
-    async (file: UserscriptsTransferFile) => {
+    async (args: ImportUserscriptsArgs) => {
       setIsImporting(true);
 
       try {
-        const importedScripts = await dispatch(
-          importUserscripts(file)
+        const { scripts: importedScripts, replaced } = await dispatch(
+          importUserscripts(args)
         ).unwrap();
+        const total = importedScripts.length;
 
         toast({
           variant: "info",
           message:
-            importedScripts.length === 0
+            total === 0
               ? "The selected file did not contain any userscripts to import."
-              : `Imported ${importedScripts.length} userscript${importedScripts.length === 1 ? "" : "s"}.`,
+              : `Imported ${total} userscript${total === 1 ? "" : "s"}${replaced > 0 ? ` (${replaced} replaced)` : ""}.`,
         });
       } catch (error) {
         const message = `Failed to import userscripts: ${getErrorMessage(error)}`;
@@ -215,30 +218,28 @@ export function ScriptsPage() {
         >
           <div className="flex h-full min-h-0 flex-col bg-surface-raised">
             <div className="flex flex-col gap-sm border-b border-border px-md pt-(--page-padding) pb-md">
-              <div className="flex items-center justify-between gap-2xs">
-                <Typography variant="subtitle" className="min-w-0 truncate">
-                  Scripts
-                </Typography>
-                <div className="flex shrink-0 items-center gap-2xs">
-                  <ScriptsActionsMenu
-                    sortBy={sortBy}
-                    onSortChange={(value) => dispatch(setScriptListSort(value))}
-                    showCaptions={showCaptions}
-                    onShowCaptionsChange={(value) =>
-                      dispatch(setScriptListCaptions(value))
-                    }
-                    onImportClick={() => setImportDialogOpen(true)}
-                    onExportClick={onExportScripts}
-                  />
-                  <IconButton
-                    icon={PlusIcon}
-                    variant="ghost"
-                    size="sm"
-                    onClick={onCreateScript}
-                    title="Create new script"
-                  />
-                </div>
-              </div>
+              <PageHeader
+                title="Scripts"
+                actions={
+                  <div className="flex shrink-0 items-center gap-2xs">
+                    <ScriptsActionsMenu
+                      showCaptions={showCaptions}
+                      onShowCaptionsChange={(value) =>
+                        dispatch(setScriptListCaptions(value))
+                      }
+                      onImportClick={() => setImportDialogOpen(true)}
+                      onExportClick={onExportScripts}
+                    />
+                    <IconButton
+                      icon={PlusIcon}
+                      variant="ghost"
+                      size="sm"
+                      onClick={onCreateScript}
+                      title="Create new script"
+                    />
+                  </div>
+                }
+              />
               <label className="flex h-(--input-height) items-center gap-2 rounded-default border border-border bg-surface-input px-2.5 text-text-muted-faint focus-within:border-accent-border focus-within:shadow-[0_0_0_3px_var(--accent-subtle)]">
                 <SearchIcon size={14} aria-hidden className="shrink-0" />
                 <input
@@ -250,27 +251,33 @@ export function ScriptsPage() {
                   className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-text-muted-faint"
                 />
               </label>
-              <div
-                role="group"
-                aria-label="Show scripts"
-                className="flex flex-wrap gap-1"
-              >
-                {SCRIPT_LIST_FILTERS.map(({ value, label }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={filter === value}
-                    onClick={() => setFilter(value)}
-                    className={clsx(
-                      "h-6 rounded-default border px-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent",
-                      filter === value
-                        ? "border-selected bg-selected text-foreground"
-                        : "border-border text-text-muted hover:text-foreground"
-                    )}
-                  >
-                    {label} {filterCounts[value]}
-                  </button>
-                ))}
+              <div className="flex items-center gap-1">
+                <div
+                  role="group"
+                  aria-label="Show scripts"
+                  className="flex min-w-0 flex-1 flex-wrap gap-1"
+                >
+                  {SCRIPT_LIST_FILTERS.map(({ value, label }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={filter === value}
+                      onClick={() => setFilter(value)}
+                      className={clsx(
+                        "h-6 rounded-default border px-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent",
+                        filter === value
+                          ? "border-selected bg-selected text-foreground"
+                          : "border-border text-text-muted hover:text-foreground"
+                      )}
+                    >
+                      {label} {filterCounts[value]}
+                    </button>
+                  ))}
+                </div>
+                <ScriptsSortMenu
+                  sortBy={sortBy}
+                  onSortChange={(value) => dispatch(setScriptListSort(value))}
+                />
               </div>
             </div>
             <div className="relative min-h-0 flex-1">

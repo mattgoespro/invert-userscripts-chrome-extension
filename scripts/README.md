@@ -6,6 +6,17 @@ choosing to merge it with your existing rules. Replacing instead deletes every
 rule that isn't in the file.
 To choose a different destination, run `pnpm export:examples <output.json>`.
 
+To import the examples into Invert IDE instead, run
+`pnpm export:examples --format invert`, which writes
+`temp/example-userscripts.invert.json` in the Invert transfer format, and
+import it from the Scripts page. Rules with the `shared` flag become shared
+modules named after their filename stem, example dependencies become shared
+imports, `atStartJS` runs before page load, and `<stem>.global.d.ts` supplies
+the type declarations. External libraries (rxjs, webfontloader) and
+`modules.d.ts` are not exported, so add those libraries as global modules in
+the Modules page. The exporter validates the file with the IDE's own import
+checks before writing it.
+
 The exporter reads `examples/userscripts/` and writes the extension's backup
 format (version 11). Plain `.ts` files are compiled to JavaScript, and a `.scss`
 file with the same name supplies the rule's SCSS and compiled CSS. Declaration

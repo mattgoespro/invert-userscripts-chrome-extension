@@ -19,10 +19,46 @@ export function isValidUrlPattern(pattern: string): boolean {
   return URL_GLOB_PATTERN.test(pattern);
 }
 
-/** Splits pasted text into candidate patterns (comma or newline separated). */
+/**
+ * Separates patterns in typed or pasted text. Patterns never contain whitespace,
+ * so lists may use commas, semicolons, spaces or line breaks.
+ */
+const PATTERN_SEPARATOR = /[\s,;]+/;
+
+/** Splits typed or pasted text into candidate patterns. */
 export function parseUrlPatternInput(value: string): string[] {
-  return value
-    .split(/[,\n]+/)
-    .map((pattern) => pattern.trim())
-    .filter((pattern) => pattern.length > 0);
+  return value.split(PATTERN_SEPARATOR).filter((pattern) => pattern.length > 0);
+}
+
+/** Whether pasted text is a list of patterns rather than part of one. */
+export function isUrlPatternList(value: string): boolean {
+  return PATTERN_SEPARATOR.test(value.trim());
+}
+
+export interface UrlPatternAdditions {
+  /** New valid patterns, in input order, without duplicates. */
+  added: string[];
+  /** Candidates that aren't valid patterns, in input order. */
+  invalid: string[];
+}
+
+/** Sorts candidates into the valid patterns to add and the invalid ones to report. */
+export function planUrlPatternAdditions(
+  existing: string[],
+  candidates: string[]
+): UrlPatternAdditions {
+  const added: string[] = [];
+  const invalid: string[] = [];
+
+  for (const candidate of candidates) {
+    if (!isValidUrlPattern(candidate)) {
+      if (!invalid.includes(candidate)) {
+        invalid.push(candidate);
+      }
+    } else if (!existing.includes(candidate) && !added.includes(candidate)) {
+      added.push(candidate);
+    }
+  }
+
+  return { added, invalid };
 }

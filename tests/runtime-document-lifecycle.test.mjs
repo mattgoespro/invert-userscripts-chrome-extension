@@ -461,17 +461,22 @@ test("a failed shared module is not recorded and runs again next time", async ()
   });
 });
 
-test("transactional navigation runs each load phase once per document", async () => {
-  await withRuntime(await sharedRuntime(244), async (h) => {
-    h.local.publicationBackend = "transactional";
-    await injectMatchingScripts(244, URL, "beforePageLoad");
-    await injectMatchingScripts(244, URL, "beforePageLoad");
-    assert.equal(count(h.executed, "beforeRun"), 1);
-    h.frames[244] = { documentId: "doc-244b", url: URL };
-    await injectMatchingScripts(244, URL, "beforePageLoad");
-    assert.equal(count(h.executed, "beforeRun"), 2);
+for (const backend of ["transactional", "legacy"]) {
+  test(`${backend} navigation runs each load phase once per document`, async () => {
+    const tabId = backend === "legacy" ? 245 : 244;
+    await withRuntime(await sharedRuntime(tabId), async (h) => {
+      if (backend === "transactional") {
+        h.local.publicationBackend = "transactional";
+      }
+      await injectMatchingScripts(tabId, URL, "beforePageLoad");
+      await injectMatchingScripts(tabId, URL, "beforePageLoad");
+      assert.equal(count(h.executed, "beforeRun"), 1);
+      h.frames[tabId] = { documentId: `doc-${tabId}b`, url: URL };
+      await injectMatchingScripts(tabId, URL, "beforePageLoad");
+      assert.equal(count(h.executed, "beforeRun"), 2);
+    });
   });
-});
+}
 
 test("the document ledger stays bounded per tab and is released with the tab", async () => {
   await withRuntime(await cssRuntime([{ id: 251, url: URL }]), async () => {

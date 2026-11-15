@@ -140,17 +140,19 @@ loaded into Chrome as an unpacked extension.
 
 Toolchain: Node + `pnpm@10.33.0` (see `packageManager`). After checkout, run `pnpm install`.
 
-### Building (important gotcha)
+### Building
 
-`webpack.config.ts` is a **TypeScript** config in an **ESM** package, and `pnpm build` /
-`pnpm dev` (`webpack ...`) fail on their own with
-`ERR_UNKNOWN_FILE_EXTENSION ".ts"`. Webpack must load the TS config via the ts-node ESM loader.
-Always run build/dev with:
+`webpack.config.ts` is a **TypeScript** config in an **ESM** package. `pnpm build` and
+`pnpm dev` run `scripts/webpack.mjs`, which sets `TS_NODE_PROJECT` to `tsconfig.tools.json`,
+registers the ts-node ESM loader and then starts webpack-cli. Run them plainly, with no extra env:
 
 ```bash
-TS_NODE_PROJECT=tsconfig.tools.json NODE_OPTIONS='--loader ts-node/esm' pnpm build   # -> dist/
-TS_NODE_PROJECT=tsconfig.tools.json NODE_OPTIONS='--loader ts-node/esm' pnpm dev     # watch + hot-reload WS on :8081
+pnpm build   # -> dist/
+pnpm dev     # watch + hot-reload WS on :8081
 ```
+
+Do not add `NODE_OPTIONS='--loader ts-node/esm'`: loading the config through that loader
+type-checks it under a different project and fails with TS7006/TS7031 errors in `webpack.config.ts`.
 
 The build emits harmless "asset size limit" warnings (Monaco bundles are large) and still exits 0.
 
@@ -162,7 +164,7 @@ Run `pnpm test` for the node:test suites and Playwright for extension browser ch
 ### End-to-end tests (Playwright)
 
 E2E loads the built extension into Chromium, so you **must build `dist/` first**
-(`e2e/global-setup.ts` asserts `dist/manifest.json` exists). If you hit an error suggesting `npm run build`, use the build command from the section above (ts-node ESM loader).
+(`e2e/global-setup.ts` asserts `dist/manifest.json` exists). If you hit an error suggesting `npm run build`, run `pnpm build`.
 Chrome extensions require a real/new headless mode, which the fixtures handle through the project headless option and `--headless=new`.
 
 ```bash

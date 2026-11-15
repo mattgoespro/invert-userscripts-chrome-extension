@@ -29,6 +29,7 @@ import * as transitions from "../packages/renderer/src/shared/store/slices/edito
 import * as draftHelpers from "../packages/renderer/src/shared/store/slices/editor-drafts/helpers.ts";
 import * as draftActions from "../packages/renderer/src/shared/store/slices/editor-drafts/actions.ts";
 import * as compileMetadata from "../packages/shared/src/compile-metadata.ts";
+import * as transfer from "../packages/renderer/src/shared/store/slices/userscripts/transfer.userscripts.ts";
 import { PrettierFormatter } from "../packages/renderer/src/sandbox/formatter.ts";
 import {
   rebaseListUpdates,
@@ -236,6 +237,8 @@ function harness(count = 1) {
       "@shared/utils": { uuid: () => `${prefix}-imported-${++importId}` },
       "./compile-helpers": { compileAllOutputsOrThrow: compile },
       "./messaging": { sendApplyScriptsMessage: apply },
+      "./transfer.userscripts": transfer,
+      "../editor-drafts/thunks.storage-sync": { refreshScriptsFromStorage },
     }
   );
   const userscripts = loadModule("shared/store/slices/userscripts/index.ts", {
@@ -740,8 +743,12 @@ describe("derived result acceptance", () => {
       .unwrap();
     assert.ok(h.store.getState().userscripts.scripts[created.id]);
     assert.ok(h.store.getState().editorDrafts.drafts[created.id]);
-    const [imported] = await h.store
-      .dispatch(h.thunks.importUserscripts(transferFile()))
+    const {
+      scripts: [imported],
+    } = await h.store
+      .dispatch(
+        h.thunks.importUserscripts({ file: transferFile(), resolutions: {} })
+      )
       .unwrap();
     assert.ok(h.store.getState().userscripts.scripts[imported.id]);
     assert.ok(h.store.getState().editorDrafts.drafts[imported.id]);
@@ -1044,7 +1051,9 @@ describe("publication and observation ownership", () => {
       return { success: true, appliedTabCount: 0 };
     };
     const importing = h.store
-      .dispatch(h.thunks.importUserscripts(transferFile()))
+      .dispatch(
+        h.thunks.importUserscripts({ file: transferFile(), resolutions: {} })
+      )
       .unwrap();
     await entered.promise;
     const id = Object.keys(h.sources).find((id) => id.includes("imported"));
@@ -1419,7 +1428,12 @@ describe("import module path collisions", () => {
     ...extra,
   });
   const importFile = (h, userscripts) =>
-    h.store.dispatch(h.thunks.importUserscripts({ userscripts })).unwrap();
+    h.store
+      .dispatch(
+        h.thunks.importUserscripts({ file: { userscripts }, resolutions: {} })
+      )
+      .unwrap()
+      .then(({ scripts }) => scripts);
 
   it("rejects a path taken since validation, without writing anything", async () => {
     const h = harness();
@@ -1449,5 +1463,79 @@ describe("import module path collisions", () => {
       entry("Consumer", "consumer", { sharedImports: ["My Lib"] }),
     ]);
     assert.deepEqual([...consumer.sharedScripts], [library.id]);
+  });
+
+  it("replaces a same-named script in place and syncs its open draft", async () => {
+    const h = harness();
+    const existing = h.scripts[0];
+    const { scripts, replaced } = await h.store
+      .dispatch(
+        h.thunks.importUserscripts({
+          file: {
+            userscripts: [
+              entry(existing.name, existing.moduleName, {
+                sources: {
+                  typescript: "export const replaced = 2;",
+                  "typescript-declarations": "",
+                  scss: "",
+                },
+              }),
+            ],
+          },
+          resolutions: { 0: "replace" },
+        })
+      )
+      .unwrap();
+
+    assert.equal(replaced, 1);
+    assert.equal(scripts[0].id, h.id);
+    assert.deepEqual(Object.keys(h.sources), [h.id]);
+    assert.equal(
+      h.sources[h.id].code.source.typescript,
+      "export const replaced = 2;"
+    );
+    const state = h.store.getState();
+    assert.equal(
+      state.userscripts.scripts[h.id].code.source.typescript,
+      "export const replaced = 2;"
+    );
+    assert.equal(
+      state.editorDrafts.drafts[h.id].typescript,
+      "export const replaced = 2;"
+    );
+  });
+
+  it("renames a same-named script with an increasing suffix", async () => {
+    const h = harness();
+    const existing = h.scripts[0];
+    const { scripts } = await h.store
+      .dispatch(
+        h.thunks.importUserscripts({
+          file: {
+            userscripts: [
+              entry(existing.name, existing.moduleName),
+              entry(existing.name, ""),
+            ],
+          },
+          resolutions: { 0: "rename", 1: "rename" },
+        })
+      )
+      .unwrap();
+
+    assert.deepEqual(
+      scripts.map(({ name, moduleName }) => [name, moduleName]),
+      [
+        [`${existing.name} (1)`, `${existing.moduleName}-1`],
+        [`${existing.name} (2)`, ""],
+      ]
+    );
+    assert.equal(Object.keys(h.sources).length, 3);
+  });
+
+  it("refuses to import an unresolved name conflict", async () => {
+    const h = harness();
+    await assert.rejects(importFile(h, [entry(h.scripts[0].name, "")]), {
+      message: /replace or rename/,
+    });
   });
 });

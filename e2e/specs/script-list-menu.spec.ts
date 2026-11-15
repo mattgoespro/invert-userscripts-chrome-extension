@@ -41,10 +41,14 @@ test("script list defaults to display-name ordering, switches to creation order,
     '[data-testid="scripts-sidebar"] .group > span'
   );
   await expect(names).toHaveText(["Alpha", "beta", "Zulu"]);
-  await optionsPage.getByTitle("Script list options").click();
-  const sort = optionsPage.getByRole("combobox", { name: "Sort by" });
-  await expect(sort).toHaveValue("name");
-  await sort.selectOption("created");
+  const sortTrigger = optionsPage.getByRole("button", { name: "Sort scripts" });
+  const sortMenu = optionsPage.getByRole("dialog", { name: "Sort scripts" });
+  await sortTrigger.click();
+  await expect(sortMenu.getByRole("radio", { name: "Name" })).toBeChecked();
+  await expect(sortMenu.getByRole("radio", { name: "Name" })).toBeFocused();
+  await sortMenu.getByRole("radio", { name: "Created" }).click();
+  await expect(sortMenu).toBeHidden();
+  await expect(sortTrigger).toBeFocused();
   await expect(names).toHaveText(["Zulu", "beta", "Alpha"]);
   // Wait for the real persisted layout preference, not a fixed debounce delay.
   await expect
@@ -59,10 +63,27 @@ test("script list defaults to display-name ordering, switches to creation order,
   await optionsPage.reload();
   await new OptionsPage(optionsPage).waitForReady();
   await expect(names).toHaveText(["Zulu", "beta", "Alpha"]);
-  await optionsPage.getByTitle("Script list options").click();
-  await optionsPage
-    .getByRole("combobox", { name: "Sort by" })
-    .selectOption("name");
+  // Opened from the keyboard, the menu focuses the checked option, not the first.
+  await sortTrigger.focus();
+  await sortTrigger.press("Enter");
+  const byName = sortMenu.getByRole("radio", { name: "Name" });
+  const byCreated = sortMenu.getByRole("radio", { name: "Created" });
+  await expect(byCreated).toBeChecked();
+  await expect(byCreated).toBeFocused();
+  // Arrow keys move between options and select them, keeping the menu open.
+  await optionsPage.keyboard.press("ArrowUp");
+  await expect(byName).toBeChecked();
+  await expect(byName).toBeFocused();
+  await expect(names).toHaveText(["Alpha", "beta", "Zulu"]);
+  await optionsPage.keyboard.press("End");
+  await expect(byCreated).toBeChecked();
+  await expect(names).toHaveText(["Zulu", "beta", "Alpha"]);
+  // Only the checked option is in the Tab order.
+  await expect(byCreated).toHaveAttribute("tabindex", "0");
+  await expect(byName).toHaveAttribute("tabindex", "-1");
+  await optionsPage.keyboard.press("Home");
+  await optionsPage.keyboard.press("Escape");
+  await expect(sortMenu).toBeHidden();
   await expect(names).toHaveText(["Alpha", "beta", "Zulu"]);
 });
 
@@ -108,8 +129,9 @@ test("list menu stays unobscured at minimum width, repositions on resize, and su
   await trigger.press("Enter");
   const menu = optionsPage.getByRole("dialog", { name: "Script list options" });
   await expect(menu).toBeVisible();
+  // Opening the menu moves focus to its first control.
   await expect(
-    optionsPage.getByRole("combobox", { name: "Sort by" })
+    menu.getByRole("checkbox", { name: "Show URL patterns" })
   ).toBeFocused();
   const visibleGeometry = () =>
     menu.evaluate((element) => {
@@ -133,6 +155,14 @@ test("list menu stays unobscured at minimum width, repositions on resize, and su
       await button.evaluate((element) => element.offsetHeight)
     ).toBeLessThanOrEqual(30);
   }
+  // Import and Export share one row, Import first.
+  const [importBox, exportBox] = await Promise.all(
+    ["Import", "Export"].map((label) =>
+      menu.getByRole("button", { name: label, exact: true }).boundingBox()
+    )
+  );
+  expect(importBox!.y).toBe(exportBox!.y);
+  expect(importBox!.x + importBox!.width).toBeLessThan(exportBox!.x);
   await optionsPage.setViewportSize({ width: 820, height: 500 });
   await expect.poll(visibleGeometry).toBe(true);
   await optionsPage.screenshot({

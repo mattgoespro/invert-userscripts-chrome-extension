@@ -3,10 +3,15 @@ import { Dialog } from "@/shared/components/dialog/Dialog";
 import { Input } from "@/shared/components/input/Input";
 import { useAppSelector } from "@/shared/store/hooks";
 import { selectModules } from "@/shared/store/slices/modules";
-import { selectSharedUserscripts } from "@/shared/store/slices/userscripts";
+import { selectAllUserscripts } from "@/shared/store/slices/userscripts";
+import type { ImportUserscriptsArgs } from "@/shared/store/slices/userscripts/thunks.import";
 import {
-  UserscriptsTransferFile,
+  findUserscriptImportConflicts,
+  planUserscriptsImport,
   validateUserscriptsTransferFile,
+  type ImportConflictResolution,
+  type ImportConflictResolutions,
+  type UserscriptsTransferFile,
 } from "@/shared/store/slices/userscripts/transfer.userscripts";
 import { LoaderCircleIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,8 +21,14 @@ type ImportUserscriptsDialogProps = {
   open: boolean;
   importing: boolean;
   onClose: () => void;
-  onImport: (file: UserscriptsTransferFile) => Promise<void>;
+  onImport: (args: ImportUserscriptsArgs) => Promise<void>;
 };
+
+const RESOLUTION_OPTIONS: { value: ImportConflictResolution; label: string }[] =
+  [
+    { value: "replace", label: "Replace" },
+    { value: "rename", label: "Rename" },
+  ];
 
 export function ImportUserscriptsDialog({
   open,
@@ -25,7 +36,7 @@ export function ImportUserscriptsDialog({
   onClose,
   onImport,
 }: ImportUserscriptsDialogProps) {
-  const sharedScripts = useAppSelector(selectSharedUserscripts);
+  const scriptsMap = useAppSelector(selectAllUserscripts);
   const modulesMap = useAppSelector(selectModules);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedPath, setSelectedPath] = useState("");
@@ -33,14 +44,30 @@ export function ImportUserscriptsDialog({
   const [validating, setValidating] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [resolutions, setResolutions] = useState<ImportConflictResolutions>({});
 
-  const existingSharedModuleNames = useMemo(
-    () =>
-      sharedScripts
-        .map((script) => script.moduleName.trim())
-        .filter((moduleName) => moduleName.length > 0),
-    [sharedScripts]
+  const existingScripts = useMemo(
+    () => Object.values(scriptsMap ?? {}),
+    [scriptsMap]
   );
+  const conflicts = useMemo(
+    () =>
+      validatedFile
+        ? findUserscriptImportConflicts(validatedFile, existingScripts)
+        : [],
+    [existingScripts, validatedFile]
+  );
+  const plan = useMemo(
+    () =>
+      validatedFile
+        ? planUserscriptsImport(validatedFile, existingScripts, resolutions)
+        : undefined,
+    [existingScripts, resolutions, validatedFile]
+  );
+  const allErrors = [...errors, ...(plan?.errors ?? [])];
+  const allWarnings = [...warnings, ...(plan?.warnings ?? [])];
+  const replaceCount =
+    plan?.entries.filter((entry) => entry.replaceScriptId).length ?? 0;
 
   const resetState = useCallback(() => {
     setSelectedPath("");
@@ -48,6 +75,7 @@ export function ImportUserscriptsDialog({
     setValidating(false);
     setErrors([]);
     setWarnings([]);
+    setResolutions({});
 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -87,6 +115,7 @@ export function ImportUserscriptsDialog({
       setValidatedFile(undefined);
       setErrors([]);
       setWarnings([]);
+      setResolutions({});
 
       if (!file) {
         return;
@@ -109,7 +138,6 @@ export function ImportUserscriptsDialog({
 
         const validation = validateUserscriptsTransferFile(parsedFile, {
           globalModules,
-          existingSharedModuleNames,
         });
 
         setErrors(validation.errors);
@@ -120,6 +148,15 @@ export function ImportUserscriptsDialog({
           )
         );
         setValidatedFile(validation.file);
+        // Renaming is the non-destructive default for every name conflict.
+        setResolutions(
+          Object.fromEntries(
+            (validation.file
+              ? findUserscriptImportConflicts(validation.file, existingScripts)
+              : []
+            ).map(({ index }) => [index, "rename" as const])
+          )
+        );
       } catch (error) {
         setErrors([
           error instanceof Error
@@ -130,7 +167,7 @@ export function ImportUserscriptsDialog({
         setValidating(false);
       }
     },
-    [existingSharedModuleNames]
+    [existingScripts, modulesMap]
   );
 
   const handleImport = useCallback(async () => {
@@ -139,14 +176,32 @@ export function ImportUserscriptsDialog({
     }
 
     try {
-      await onImport(validatedFile);
+      await onImport({ file: validatedFile, resolutions });
       handleClose();
     } catch {
       // Keep the dialog open so the user can review the selected file.
     }
-  }, [handleClose, importing, onImport, validatedFile, validating]);
+  }, [
+    handleClose,
+    importing,
+    onImport,
+    resolutions,
+    validatedFile,
+    validating,
+  ]);
 
-  const canImport = validatedFile != null && !validating && !importing;
+  const setAllResolutions = (resolution: ImportConflictResolution) => {
+    setResolutions(
+      Object.fromEntries(conflicts.map(({ index }) => [index, resolution]))
+    );
+  };
+
+  const canImport =
+    validatedFile != null &&
+    plan != null &&
+    plan.errors.length === 0 &&
+    !validating &&
+    !importing;
 
   return (
     <Dialog
@@ -202,37 +257,133 @@ export function ImportUserscriptsDialog({
           </span>
         </div>
 
-        {errors.length > 0 && (
+        {conflicts.length > 0 && (
+          <section
+            aria-labelledby="userscripts-import-conflicts-title"
+            className="flex flex-col gap-sm rounded-default border border-border bg-surface-base px-md py-sm"
+          >
+            <div className="flex items-center justify-between gap-sm">
+              <span
+                id="userscripts-import-conflicts-title"
+                className="text-xs font-semibold text-foreground"
+              >
+                {conflicts.length} script
+                {conflicts.length === 1 ? " has" : "s have"} the same name as an
+                existing script
+              </span>
+              {conflicts.length > 1 && (
+                <div className="flex shrink-0 items-center gap-2xs">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={importing}
+                    onClick={() => setAllResolutions("replace")}
+                  >
+                    Replace all
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={importing}
+                    onClick={() => setAllResolutions("rename")}
+                  >
+                    Rename all
+                  </Button>
+                </div>
+              )}
+            </div>
+            <ul className="flex max-h-64 flex-col gap-xs overflow-y-auto">
+              {conflicts.map(({ index, name }) => {
+                const resolution = resolutions[index];
+                const plannedName = plan?.entries[index]?.entry.name ?? name;
+
+                return (
+                  <li
+                    key={index}
+                    className="flex items-center justify-between gap-sm"
+                  >
+                    <div className="flex min-w-0 flex-col">
+                      <span className="truncate text-base text-foreground">
+                        {name}
+                      </span>
+                      <span className="truncate text-xs text-text-muted">
+                        {resolution === "replace"
+                          ? "Overwrites the existing script"
+                          : resolution === "rename"
+                            ? `Imported as "${plannedName}"`
+                            : "Choose how to import"}
+                      </span>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label={`Resolve name conflict for ${name}`}
+                      className="flex shrink-0 rounded-default bg-surface-input p-0.5"
+                    >
+                      {RESOLUTION_OPTIONS.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={resolution === option.value}
+                          disabled={importing}
+                          onClick={() =>
+                            setResolutions((current) => ({
+                              ...current,
+                              [index]: option.value,
+                            }))
+                          }
+                          className={clsx(
+                            "h-7 cursor-pointer rounded-[calc(var(--geometry-border-radius)-2px)] px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed",
+                            resolution === option.value
+                              ? "bg-selected text-foreground"
+                              : "text-text-muted hover:text-foreground"
+                          )}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {allErrors.length > 0 && (
           <div className="flex flex-col gap-xs rounded-default border border-error-border bg-error-surface px-md py-sm">
             <span className="text-xs font-semibold text-error-accent">
               Validation errors
             </span>
             <ul className="list-disc space-y-1 pl-4 text-xs text-error-accent">
-              {errors.map((error) => (
+              {allErrors.map((error) => (
                 <li key={error}>{error}</li>
               ))}
             </ul>
           </div>
         )}
 
-        {warnings.length > 0 && (
+        {allWarnings.length > 0 && (
           <div className="flex flex-col gap-xs rounded-default border border-toast-warning-border bg-toast-warning-surface px-md py-sm">
             <span className="text-xs font-semibold text-toast-warning-accent">
               Import warnings
             </span>
             <ul className="list-disc space-y-1 pl-4 text-xs text-toast-warning-accent">
-              {warnings.map((warning) => (
+              {allWarnings.map((warning) => (
                 <li key={warning}>{warning}</li>
               ))}
             </ul>
           </div>
         )}
 
-        {validatedFile && errors.length === 0 && (
+        {validatedFile && allErrors.length === 0 && (
           <div className="rounded-default border border-border bg-surface-base px-md py-sm">
             <span className="text-xs text-text-muted-strong">
               Ready to import {validatedFile.userscripts.length} userscript
-              {validatedFile.userscripts.length === 1 ? "" : "s"}.
+              {validatedFile.userscripts.length === 1 ? "" : "s"}
+              {replaceCount > 0 &&
+                `, replacing ${replaceCount} existing script${replaceCount === 1 ? "" : "s"}`}
+              .
             </span>
           </div>
         )}

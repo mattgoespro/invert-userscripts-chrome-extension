@@ -2,6 +2,7 @@ import { Checkbox } from "@/shared/components/checkbox/Checkbox";
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/shared/components/toast/ToastProvider";
 import { Select } from "@/shared/components/select/Select";
+import { PageHeader } from "@/shared/components/page-header/PageHeader";
 import { Typography } from "@/shared/components/typography/Typography";
 import {
   MatchAppEditorTheme,
@@ -249,17 +250,16 @@ export function Settings() {
   }, [requestedSection]);
 
   const header = (
-    <div className="mb-lg flex shrink-0 flex-col gap-1">
-      <Typography variant="subtitle">Settings</Typography>
-      <Typography variant="body">
-        Changes save automatically and sync with your other settings.
-      </Typography>
-    </div>
+    <PageHeader
+      className="mb-lg"
+      title="Settings"
+      description="Changes save automatically and sync with your other settings."
+    />
   );
 
   if (isLoading) {
     return (
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-(--page-padding)">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-md py-(--page-padding)">
         {header}
         <div className="flex items-center justify-center p-2xl">
           <Typography variant="body">Loading settings...</Typography>
@@ -269,7 +269,7 @@ export function Settings() {
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-(--page-padding)">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-md py-(--page-padding)">
       {header}
       <div className="flex min-h-0 flex-1 gap-xl">
         <nav

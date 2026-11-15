@@ -12,19 +12,32 @@ import {
 } from "@shared/model";
 import { getSharedImportModuleNames } from "@shared/shared-module-imports";
 import { matchesUrlPattern } from "@shared/url-matching";
-import { Trash2Icon, WandSparklesIcon, XIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  SearchIcon,
+  Trash2Icon,
+  WandSparklesIcon,
+  XIcon,
+} from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { RUN_AT_OPTIONS } from "../../../../shared/run-at";
 import { getFocusWrapTarget } from "./focus-trap";
 import type { ScriptMetadataActions } from "../script-metadata/useScriptMetadataActions";
 import {
+  isUrlPatternList,
   isValidUrlPattern,
   parseUrlPatternInput,
+  planUrlPatternAdditions,
 } from "../script-metadata/url-patterns";
 
 const TABBABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Above this many patterns the list gets a search field. */
+const PATTERN_SEARCH_THRESHOLD = 8;
+
+type SectionId = "where" | "when" | "modules" | "share" | "imports";
 
 type ScriptDetailsPanelProps = {
   script: Userscript;
@@ -32,35 +45,89 @@ type ScriptDetailsPanelProps = {
   onClose: () => void;
 };
 
-function DetailsSection({
-  title,
-  description,
-  children,
-}: {
+interface CollapsibleSectionProps {
   title: string;
+  /** The section's current value, shown in its header while collapsed or open. */
+  summary: string;
+  summaryTone?: "muted" | "warning";
   description?: string;
+  open: boolean;
+  onToggle: () => void;
   children: React.ReactNode;
-}) {
-  const headingId = useId();
+}
+
+function CollapsibleSection({
+  title,
+  summary,
+  summaryTone = "muted",
+  description,
+  open,
+  onToggle,
+  children,
+}: CollapsibleSectionProps) {
+  const buttonId = useId();
+  const regionId = useId();
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="flex flex-col gap-sm border-b border-border-subtle px-lg py-md"
+    <div
+      className={clsx(
+        "border-b border-border-subtle",
+        open && "bg-surface-input/40"
+      )}
     >
-      <div className="flex flex-col gap-0.5">
-        <h3 id={headingId} className="text-xs font-semibold text-foreground">
-          {title}
-        </h3>
+      <h3>
+        <button
+          type="button"
+          id={buttonId}
+          aria-expanded={open}
+          aria-controls={regionId}
+          onClick={onToggle}
+          className="flex h-11 w-full cursor-pointer items-center gap-2.5 px-lg text-left transition-colors duration-150 hover:bg-hover-overlay focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        >
+          <ChevronRightIcon
+            size={14}
+            aria-hidden
+            className={clsx(
+              "shrink-0 text-text-muted transition-transform duration-150",
+              open && "rotate-90"
+            )}
+          />
+          <span className="flex-1 text-xs font-semibold text-foreground">
+            {title}
+          </span>
+          <span
+            className={clsx(
+              "max-w-[55%] truncate text-xs",
+              summaryTone === "warning"
+                ? "text-warning"
+                : "text-text-muted-strong"
+            )}
+          >
+            {summary}
+          </span>
+        </button>
+      </h3>
+      {/* `hidden` rather than unmounting keeps field state and drafts. */}
+      <div
+        id={regionId}
+        role="region"
+        aria-labelledby={buttonId}
+        hidden={!open}
+        className="flex flex-col gap-sm px-lg pt-0.5 pb-lg"
+      >
         {description && (
           <p className="text-xs leading-[1.45] text-text-muted-strong">
             {description}
           </p>
         )}
+        {children}
       </div>
-      {children}
-    </section>
+    </div>
   );
+}
+
+function listSummary(names: string[], empty: string): string {
+  return names.length === 0 ? empty : names.join(", ");
 }
 
 export function ScriptDetailsPanel({
@@ -77,11 +144,16 @@ export function ScriptDetailsPanel({
   const draftTypescript = useAppSelector(
     (state) => getDraftOrSavedSource(state, script.id).typescript
   );
+  const [openSections, setOpenSections] = useState<ReadonlySet<SectionId>>(
+    () => new Set<SectionId>(["where"])
+  );
+  const [patternQuery, setPatternQuery] = useState("");
   const [patternInput, setPatternInput] = useState("");
   const [patternError, setPatternError] = useState<string | null>(null);
   const [testUrl, setTestUrl] = useState("");
   const [openTabMatches, setOpenTabMatches] = useState<string[] | null>(null);
   const [tabsError, setTabsError] = useState<string | null>(null);
+  const testUrlId = useId();
   const drawerRef = useRef<HTMLElement>(null);
   const patternListRef = useRef<HTMLUListElement>(null);
   const moduleInputRef = useRef<HTMLInputElement>(null);
@@ -125,10 +197,30 @@ export function ScriptDetailsPanel({
     previousPatternCount.current = patterns.length;
   }, [patterns.length]);
 
+  const toggleSection = (section: SectionId): void => {
+    setOpenSections((current) => {
+      const next = new Set(current);
+      if (next.has(section)) {
+        next.delete(section);
+      } else {
+        next.add(section);
+      }
+      return next;
+    });
+  };
+
   const invalidPatterns = useMemo(
     () => new Set(patterns.filter((pattern) => !isValidUrlPattern(pattern))),
     [patterns]
   );
+
+  const showPatternSearch = patterns.length > PATTERN_SEARCH_THRESHOLD;
+  const visiblePatterns = useMemo(() => {
+    const query = showPatternSearch ? patternQuery.trim().toLowerCase() : "";
+    return query
+      ? patterns.filter((pattern) => pattern.toLowerCase().includes(query))
+      : patterns;
+  }, [patterns, patternQuery, showPatternSearch]);
 
   // Derive live import deps from draft/saved TypeScript — not the persisted
   // sharedScripts cache (that only updates on save for the service worker).
@@ -151,28 +243,30 @@ export function ScriptDetailsPanel({
     return { matchedPattern };
   }, [testUrl, patterns]);
 
-  const commitPatterns = () => {
-    const candidates = parseUrlPatternInput(patternInput);
+  /**
+   * Adds every valid pattern in `text`, typed or pasted as a list. Invalid ones
+   * stay in the field to be fixed, rather than blocking the valid ones.
+   */
+  const commitPatterns = (text = patternInput) => {
+    const candidates = parseUrlPatternInput(text);
     if (candidates.length === 0) {
       return;
     }
 
-    if (candidates.some((pattern) => !isValidUrlPattern(pattern))) {
-      setPatternError(
-        "Patterns start with http://, https:// or *://, like https://*.example.com/*"
-      );
-      return;
+    const { added, invalid } = planUrlPatternAdditions(patterns, candidates);
+    if (added.length > 0) {
+      void actions.updateScript({ urlPatterns: [...patterns, ...added] });
     }
-
-    const toAdd = candidates.filter(
-      (pattern, index) =>
-        !patterns.includes(pattern) && candidates.indexOf(pattern) === index
+    setPatternInput(invalid.join(", "));
+    setPatternError(
+      invalid.length === 0
+        ? null
+        : `${invalid.length === 1 ? "This isn't a valid pattern" : `These ${invalid.length} aren't valid patterns`}${
+            added.length > 0
+              ? ` (added the other ${added.length === 1 ? "one" : added.length})`
+              : ""
+          }. Patterns start with http://, https:// or *://, like https://*.example.com/*`
     );
-    if (toAdd.length > 0) {
-      void actions.updateScript({ urlPatterns: [...patterns, ...toAdd] });
-    }
-    setPatternInput("");
-    setPatternError(null);
   };
 
   const removePattern = (pattern: string) => {
@@ -208,6 +302,17 @@ export function ScriptDetailsPanel({
   };
 
   const runAt = script.runAt ?? "beforePageLoad";
+  const runAtOption = RUN_AT_OPTIONS.find((option) => option.value === runAt);
+  const selectedModuleNames = globalModules
+    .filter((module) => (script.globalModules ?? []).includes(module.id))
+    .map((module) => module.name);
+
+  const whereSummary =
+    patterns.length === 0
+      ? "None, won’t run"
+      : `${patterns.length} pattern${patterns.length === 1 ? "" : "s"}${
+          invalidPatterns.size > 0 ? ` · ${invalidPatterns.size} invalid` : ""
+        }`;
 
   return (
     <>
@@ -234,7 +339,7 @@ export function ScriptDetailsPanel({
                 event.currentTarget.querySelectorAll<HTMLElement>(
                   TABBABLE_SELECTOR
                 )
-              ),
+              ).filter((element) => !element.closest("[hidden]")),
               document.activeElement,
               event.shiftKey
             );
@@ -259,35 +364,53 @@ export function ScriptDetailsPanel({
           />
         </div>
         <div className="scrollbar-thin-6 min-h-0 flex-1 overflow-y-auto">
-          <DetailsSection
+          <CollapsibleSection
             title="Where it runs"
+            summary={whereSummary}
+            summaryTone={
+              patterns.length === 0 || invalidPatterns.size > 0
+                ? "warning"
+                : "muted"
+            }
             description="The script runs on pages that match any of these patterns."
+            open={openSections.has("where")}
+            onToggle={() => toggleSection("where")}
           >
-            {patterns.length === 0 && (
-              <p className="text-xs text-warning">
-                No patterns yet, so this script won’t run anywhere.
-              </p>
+            {showPatternSearch && (
+              <div className="flex h-8 items-center gap-1.5 rounded-default border border-border bg-surface-input px-2.5 focus-within:border-accent-border">
+                <SearchIcon
+                  size={13}
+                  aria-hidden
+                  className="shrink-0 text-text-muted"
+                />
+                <input
+                  type="search"
+                  value={patternQuery}
+                  onChange={(event) => setPatternQuery(event.target.value)}
+                  placeholder={`Search ${patterns.length} patterns`}
+                  aria-label="Search patterns"
+                  className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-text-muted-faint"
+                />
+              </div>
             )}
-            {patterns.length > 0 && (
-              <p className="text-xs text-text-muted-strong">
-                {patterns.length} pattern{patterns.length === 1 ? "" : "s"}
+            {patterns.length > 0 && visiblePatterns.length === 0 && (
+              <p className="text-xs text-text-muted">
+                No patterns match “{patternQuery.trim()}”.
               </p>
             )}
             <ul
               ref={patternListRef}
-              className="-mr-1 flex scrollbar-thin-6 max-h-56 flex-col gap-1 overflow-y-auto pr-1"
+              className="flex scrollbar-thin-6 max-h-56 flex-col overflow-y-auto rounded-default border border-border-subtle empty:hidden"
               data-testid="url-pattern-list"
             >
-              {patterns.map((pattern) => {
+              {visiblePatterns.map((pattern) => {
                 const invalid = invalidPatterns.has(pattern);
                 return (
                   <li
                     key={pattern}
                     className={clsx(
-                      "group flex items-center gap-2 rounded-default border px-2.5 py-1",
-                      invalid
-                        ? "border-error-border bg-error-surface"
-                        : "border-transparent bg-surface-input"
+                      "flex min-h-7 items-center gap-2 border-b border-border-subtle py-0.5 pr-1 pl-2.5 last:border-b-0",
+                      invalid ? "bg-error-surface" : "bg-surface-input"
                     )}
                   >
                     <span
@@ -304,14 +427,14 @@ export function ScriptDetailsPanel({
                         Invalid
                       </span>
                     )}
-                    <button
-                      type="button"
+                    <IconButton
+                      icon={XIcon}
+                      variant="ghost"
+                      size="sm"
                       onClick={() => removePattern(pattern)}
-                      className="shrink-0 cursor-pointer rounded-sm text-[11px] text-text-muted-strong hover:text-danger focus-visible:outline-2 focus-visible:outline-accent"
-                      aria-label={`Remove ${pattern}`}
-                    >
-                      Remove
-                    </button>
+                      title={`Remove ${pattern}`}
+                      className="hover:text-danger"
+                    />
                   </li>
                 );
               })}
@@ -329,12 +452,27 @@ export function ScriptDetailsPanel({
                   commitPatterns();
                 }
               }}
+              onPaste={(event) => {
+                // A single-line input drops pasted line breaks, so read the
+                // clipboard and add a pasted list straight away.
+                const pasted = event.clipboardData.getData("text");
+                if (!isUrlPatternList(pasted)) {
+                  return;
+                }
+                event.preventDefault();
+                const input = event.currentTarget;
+                const start = input.selectionStart ?? patternInput.length;
+                const end = input.selectionEnd ?? patternInput.length;
+                commitPatterns(
+                  `${patternInput.slice(0, start)} ${pasted} ${patternInput.slice(end)}`
+                );
+              }}
               onBlur={() => {
                 if (patternInput.trim()) {
                   commitPatterns();
                 }
               }}
-              placeholder="Add a pattern, then press Enter"
+              placeholder="+ Add patterns, or paste a list"
               aria-label="Add URL pattern"
               aria-invalid={!!patternError}
               className={clsx(
@@ -347,63 +485,77 @@ export function ScriptDetailsPanel({
                 {patternError}
               </p>
             )}
-          </DetailsSection>
 
-          <DetailsSection title="Try a URL">
-            <input
-              type="url"
-              value={testUrl}
-              onChange={(event) => setTestUrl(event.target.value)}
-              placeholder="https://example.com/page"
-              aria-label="URL to test"
-              className="h-8 w-full rounded-default border border-border bg-surface-input px-2.5 font-mono text-xs text-foreground outline-none placeholder:text-text-muted-faint focus:border-accent-border"
-            />
-            <p
-              role="status"
-              className={clsx(
-                "text-xs leading-[1.45]",
-                !testResult && "text-text-muted-strong",
-                testResult?.matchedPattern && "text-success",
-                testResult && !testResult.matchedPattern && "text-text-muted"
-              )}
-            >
-              {!testResult
-                ? "Paste a page address to check whether this script runs there."
-                : testResult.matchedPattern
-                  ? `Runs here. Matches ${testResult.matchedPattern}`
-                  : "Doesn’t run here. No pattern matches this URL."}
-            </p>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void checkOpenTabs()}
-            >
-              Check open tabs
-            </Button>
-            {tabsError && (
-              <p className="text-xs text-error-accent">{tabsError}</p>
-            )}
-            {openTabMatches && (
-              <div className="flex flex-col gap-1">
-                <p className="text-xs text-text-muted">
-                  {openTabMatches.length === 0
-                    ? "None of your open tabs match."
-                    : `Runs in ${openTabMatches.length} open tab${openTabMatches.length === 1 ? "" : "s"}:`}
-                </p>
-                {openTabMatches.slice(0, 8).map((url, index) => (
-                  <p
-                    key={`${url}-${index}`}
-                    className="truncate font-mono text-[11px] text-text-muted-strong"
-                    title={url}
-                  >
-                    {url}
-                  </p>
-                ))}
+            <div className="mt-1 flex flex-col gap-1.5 rounded-default border border-border-subtle bg-surface-raised p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor={testUrlId}
+                  className="text-xs font-semibold text-foreground"
+                >
+                  Try a URL
+                </label>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="px-0"
+                  onClick={() => void checkOpenTabs()}
+                >
+                  Check open tabs
+                </Button>
               </div>
-            )}
-          </DetailsSection>
+              <input
+                id={testUrlId}
+                type="url"
+                value={testUrl}
+                onChange={(event) => setTestUrl(event.target.value)}
+                placeholder="https://example.com/page"
+                className="h-8 w-full rounded-default border border-border bg-surface-input px-2.5 font-mono text-xs text-foreground outline-none placeholder:text-text-muted-faint focus:border-accent-border"
+              />
+              {testResult && (
+                <p
+                  role="status"
+                  className={clsx(
+                    "text-xs leading-[1.45]",
+                    testResult.matchedPattern
+                      ? "text-success"
+                      : "text-text-muted"
+                  )}
+                >
+                  {testResult.matchedPattern
+                    ? `Runs here. Matches ${testResult.matchedPattern}`
+                    : "Doesn’t run here. No pattern matches this URL."}
+                </p>
+              )}
+              {tabsError && (
+                <p className="text-xs text-error-accent">{tabsError}</p>
+              )}
+              {openTabMatches && (
+                <div className="flex flex-col gap-1">
+                  <p className="text-xs text-text-muted">
+                    {openTabMatches.length === 0
+                      ? "None of your open tabs match."
+                      : `Runs in ${openTabMatches.length} open tab${openTabMatches.length === 1 ? "" : "s"}:`}
+                  </p>
+                  {openTabMatches.slice(0, 8).map((url, index) => (
+                    <p
+                      key={`${url}-${index}`}
+                      className="truncate font-mono text-[11px] text-text-muted-strong"
+                      title={url}
+                    >
+                      {url}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+          </CollapsibleSection>
 
-          <DetailsSection title="When it runs">
+          <CollapsibleSection
+            title="When it runs"
+            summary={runAtOption?.label ?? ""}
+            open={openSections.has("when")}
+            onToggle={() => toggleSection("when")}
+          >
             <div
               role="radiogroup"
               aria-label="When it runs"
@@ -432,13 +584,16 @@ export function ScriptDetailsPanel({
               ))}
             </div>
             <p className="text-xs text-text-muted-strong">
-              {RUN_AT_OPTIONS.find((option) => option.value === runAt)?.hint}
+              {runAtOption?.hint}
             </p>
-          </DetailsSection>
+          </CollapsibleSection>
 
-          <DetailsSection
-            title="Modules"
+          <CollapsibleSection
+            title="CDN modules"
+            summary={listSummary(selectedModuleNames, "None")}
             description="CDN libraries loaded before this script runs."
+            open={openSections.has("modules")}
+            onToggle={() => toggleSection("modules")}
           >
             {globalModules.length > 0 ? (
               <div className="flex flex-col gap-sm">
@@ -458,11 +613,14 @@ export function ScriptDetailsPanel({
                 No modules yet. Add them on the Modules page.
               </p>
             )}
-          </DetailsSection>
+          </CollapsibleSection>
 
-          <DetailsSection
+          <CollapsibleSection
             title="Share as a module"
+            summary={script.moduleName || "Off"}
             description="Give this script a module name so other scripts can import it."
+            open={openSections.has("share")}
+            onToggle={() => toggleSection("share")}
           >
             <div className="relative w-full">
               <input
@@ -489,11 +647,17 @@ export function ScriptDetailsPanel({
                 import … from &quot;scripts/{script.moduleName}/main&quot;
               </p>
             )}
-          </DetailsSection>
+          </CollapsibleSection>
 
-          <DetailsSection
+          <CollapsibleSection
             title="Shared imports"
+            summary={listSummary(
+              currentSharedDependencies.map((shared) => shared.name),
+              "None"
+            )}
             description="Other scripts this one imports, read from its import statements."
+            open={openSections.has("imports")}
+            onToggle={() => toggleSection("imports")}
           >
             {currentSharedDependencies.length > 0 ? (
               <div className="flex flex-col gap-1">
@@ -516,14 +680,13 @@ export function ScriptDetailsPanel({
                 This script doesn’t import any shared scripts.
               </p>
             )}
-          </DetailsSection>
-
-          <div className="px-lg py-md">
-            <Button variant="danger" size="sm" onClick={actions.deleteScript}>
-              <Trash2Icon size={13} aria-hidden />
-              Delete script
-            </Button>
-          </div>
+          </CollapsibleSection>
+        </div>
+        <div className="flex shrink-0 justify-end border-t border-border px-lg py-sm">
+          <Button variant="danger" size="sm" onClick={actions.deleteScript}>
+            <Trash2Icon size={13} aria-hidden />
+            Delete script
+          </Button>
         </div>
       </aside>
     </>

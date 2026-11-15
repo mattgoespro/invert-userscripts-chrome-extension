@@ -12,126 +12,179 @@ import { ChromeSyncStorage, CompiledCodeStorage } from "@shared/storage";
 import { normalizeUserscript } from "@shared/userscript-hydrate";
 import { uuid } from "@shared/utils";
 import type { RootState } from "../../store";
+import { refreshScriptsFromStorage } from "../editor-drafts/thunks.storage-sync";
 import { compileAllOutputsOrThrow } from "./compile-helpers";
 import { sendApplyScriptsMessage } from "./messaging";
-import type { UserscriptsTransferFile } from "./transfer.userscripts";
+import {
+  planUserscriptsImport,
+  type ImportConflictResolutions,
+  type UserscriptsTransferFile,
+} from "./transfer.userscripts";
 import {
   transactionalEnabled,
   commitRepository,
 } from "@shared/publication/client";
 import type { DocumentWrite } from "@shared/publication/contracts";
 
+export interface ImportUserscriptsArgs {
+  file: UserscriptsTransferFile;
+  resolutions: ImportConflictResolutions;
+}
+
+export interface ImportUserscriptsResult {
+  /** Every written script, replaced ones included. */
+  scripts: Userscript[];
+  replaced: number;
+}
+
 export const importUserscripts = createAsyncThunk<
-  Userscript[],
-  UserscriptsTransferFile,
+  ImportUserscriptsResult,
+  ImportUserscriptsArgs,
   { state: RootState }
->("userscripts/importUserscripts", async (file, { getState, dispatch }) => {
-  const state = getState();
-  const existingScriptsMap = await ChromeSyncStorage.getAllScripts();
-  const globalModules = state.modules.modules;
-  const timestampBase = Date.now();
-  const existingSharedByModuleName = new Map(
-    Object.values(existingScriptsMap)
-      .map(normalizeUserscript)
-      .filter((script) => script.shared)
-      .map((script) => [getScriptModulePath(script), script.id])
-  );
-
-  const importedScripts = file.userscripts.map((entry, index) => {
-    const moduleName = entry.moduleName.trim();
-
-    return {
-      id: uuid(),
-      name: entry.name,
-      enabled: entry.enabled,
-      status: "saved",
-      shared: moduleName.length > 0,
-      moduleName,
-      sharedScripts: [] as string[],
-      globalModules: entry.globalModuleImports.filter(
-        (moduleId) => globalModules[moduleId] != null
-      ),
-      typeDefinitions: entry.sources["typescript-declarations"],
-      code: {
-        source: {
-          typescript: entry.sources.typescript,
-          scss: entry.sources.scss,
-        },
-        compiled: {
-          javascript: "",
-          css: "",
-        },
-      },
-      urlPatterns: [...entry.urlPatterns],
-      runAt: entry.runAt,
-      createdAt: timestampBase + index,
-      updatedAt: timestampBase + index,
-    } satisfies Userscript;
-  });
-
-  // Workspace state can change after the dialog validated the file.
-  const existingScripts =
-    Object.values(existingScriptsMap).map(normalizeUserscript);
-  for (const [index, script] of importedScripts.entries()) {
-    const duplicate = findDuplicateModulePathScript(
-      [...existingScripts, ...importedScripts.slice(0, index)],
-      script
-    );
-    if (duplicate) {
-      throw new Error(
-        `Module path "${getScriptModulePath(script)}" is already used by "${duplicate.name}". Rename it before importing.`
-      );
+>(
+  "userscripts/importUserscripts",
+  async ({ file, resolutions }, { getState, dispatch }) => {
+    const state = getState();
+    const globalModules = state.modules.modules;
+    const timestampBase = Date.now();
+    // Workspace state can change after the dialog planned the import.
+    const existingScripts = Object.values(
+      await ChromeSyncStorage.getAllScripts()
+    ).map(normalizeUserscript);
+    const plan = planUserscriptsImport(file, existingScripts, resolutions);
+    if (plan.errors.length > 0) {
+      throw new Error(plan.errors.join(" "));
     }
-  }
 
-  const importedSharedByModuleName = new Map(
-    importedScripts
-      .filter((script) => script.shared)
-      .map((script) => [getScriptModulePath(script), script.id])
-  );
+    const existingById = new Map(
+      existingScripts.map((script) => [script.id, script])
+    );
+    const replacedIds = new Set(
+      plan.entries.flatMap(({ replaceScriptId }) =>
+        replaceScriptId ? [replaceScriptId] : []
+      )
+    );
+    const remainingScripts = existingScripts.filter(
+      (script) => !replacedIds.has(script.id)
+    );
+    const existingSharedByModuleName = new Map(
+      remainingScripts
+        .filter((script) => script.shared)
+        .map((script) => [getScriptModulePath(script), script.id])
+    );
 
-  for (const [index, entry] of file.userscripts.entries()) {
-    const sharedImports = getSharedImportModuleNames(entry.sources.typescript);
-    const resolvedImports =
-      sharedImports.length > 0
-        ? sharedImports
-        : entry.sharedImports.map((moduleName) =>
-            sanitizeModuleName(moduleName.trim())
-          );
+    const importedScripts = plan.entries.map(
+      ({ entry, replaceScriptId }, index): Userscript => {
+        const replaced = replaceScriptId
+          ? existingById.get(replaceScriptId)
+          : undefined;
+        const moduleName = entry.moduleName.trim();
 
-    importedScripts[index].sharedScripts = resolvedImports.map((modulePath) => {
-      const sharedScriptId =
-        importedSharedByModuleName.get(modulePath) ??
-        existingSharedByModuleName.get(modulePath);
+        return {
+          storageRevision: replaced?.storageRevision,
+          id: replaced?.id ?? uuid(),
+          name: entry.name,
+          enabled: entry.enabled,
+          status: "saved",
+          shared: moduleName.length > 0,
+          moduleName,
+          sharedScripts: [],
+          globalModules: entry.globalModuleImports.filter(
+            (moduleId) => globalModules[moduleId] != null
+          ),
+          typeDefinitions: entry.sources["typescript-declarations"],
+          code: {
+            source: {
+              typescript: entry.sources.typescript,
+              scss: entry.sources.scss,
+            },
+            compiled: {
+              javascript: "",
+              css: "",
+            },
+          },
+          urlPatterns: [...entry.urlPatterns],
+          runAt: entry.runAt,
+          createdAt: replaced?.createdAt ?? timestampBase + index,
+          updatedAt: timestampBase + index,
+        };
+      }
+    );
 
-      if (!sharedScriptId) {
+    for (const [index, script] of importedScripts.entries()) {
+      const duplicate = findDuplicateModulePathScript(
+        [...remainingScripts, ...importedScripts.slice(0, index)],
+        script
+      );
+      if (duplicate) {
         throw new Error(
-          `Script \"${entry.name}\" references unknown shared module \"${modulePath}\".`
+          `Module path "${getScriptModulePath(script)}" is already used by "${duplicate.name}". Rename it before importing.`
         );
       }
+    }
 
-      return sharedScriptId;
-    });
-  }
+    const importedSharedByModuleName = new Map(
+      importedScripts
+        .filter((script) => script.shared)
+        .map((script) => [getScriptModulePath(script), script.id])
+    );
 
-  const compiledEntries = await Promise.all(
-    importedScripts.map((script) => compileAllOutputsOrThrow(script, state))
-  );
+    for (const [index, { entry }] of plan.entries.entries()) {
+      const sharedImports = getSharedImportModuleNames(
+        entry.sources.typescript
+      );
+      const resolvedImports =
+        sharedImports.length > 0
+          ? sharedImports
+          : entry.sharedImports.map((moduleName) =>
+              sanitizeModuleName(moduleName.trim())
+            );
 
-  if (await transactionalEnabled()) {
-    const outcome = await commitRepository({
-      requestId: crypto.randomUUID(),
-      writes: importedScripts.map(
-        (script, index): DocumentWrite => ({
-          id: script.id,
-          expectedRevision: null,
-          script,
-          artifact: compiledEntries[index],
-        })
-      ),
-    });
-    if (outcome.status === "committed") {
+      importedScripts[index].sharedScripts = resolvedImports.map(
+        (modulePath) => {
+          const sharedScriptId =
+            importedSharedByModuleName.get(modulePath) ??
+            existingSharedByModuleName.get(modulePath);
+
+          if (!sharedScriptId) {
+            throw new Error(
+              `Script "${entry.name}" references unknown shared module "${modulePath}".`
+            );
+          }
+
+          return sharedScriptId;
+        }
+      );
+    }
+
+    const compiledEntries = await Promise.all(
+      importedScripts.map((script) => compileAllOutputsOrThrow(script, state))
+    );
+
+    if (await transactionalEnabled()) {
+      const outcome = await commitRepository({
+        requestId: crypto.randomUUID(),
+        writes: importedScripts.map(
+          (script, index): DocumentWrite => ({
+            id: script.id,
+            expectedRevision: script.storageRevision ?? null,
+            script,
+            artifact: compiledEntries[index],
+          })
+        ),
+      });
+      if (outcome.status === "conflict") {
+        throw new Error(
+          "Scripts changed while importing. Review the file and try again."
+        );
+      }
+      if (outcome.status === "rejected") {
+        throw new Error(outcome.reason);
+      }
       for (const document of outcome.documents) {
+        if (replacedIds.has(document.script.id)) {
+          continue;
+        }
         const artifact =
           compiledEntries[
             importedScripts.findIndex(
@@ -155,42 +208,55 @@ export const importUserscripts = createAsyncThunk<
           })
         );
       }
+    } else {
+      await Promise.all(
+        importedScripts.map(async (script, index) => {
+          const compiledEntry = compiledEntries[index];
+
+          script.code.compiled.javascript = compiledEntry.javascript;
+          script.code.compiled.css = compiledEntry.css;
+
+          await publishImportedScript(
+            script,
+            compiledEntry,
+            {
+              sourceStorage: ChromeSyncStorage,
+              compiledStorage: CompiledCodeStorage,
+            },
+            (published) => {
+              if (!replacedIds.has(published.id)) {
+                dispatch(
+                  acceptPublishedScript({
+                    script: published,
+                    kind: "imported",
+                  })
+                );
+              }
+            }
+          );
+        })
+      );
     }
-  } else {
-    await Promise.all(
-      importedScripts.map(async (script, index) => {
-        const compiledEntry = compiledEntries[index];
 
-        script.code.compiled.javascript = compiledEntry.javascript;
-        script.code.compiled.css = compiledEntry.css;
+    // Replaced scripts follow the external-change path, so open editor drafts
+    // sync when clean and surface the usual conflict when dirty.
+    if (replacedIds.size > 0) {
+      await dispatch(
+        refreshScriptsFromStorage({ scriptIds: [...replacedIds] })
+      ).unwrap();
+    }
 
-        await publishImportedScript(
-          script,
-          compiledEntry,
-          {
-            sourceStorage: ChromeSyncStorage,
-            compiledStorage: CompiledCodeStorage,
-          },
-          (published) => {
-            dispatch(
-              acceptPublishedScript({ script: published, kind: "imported" })
-            );
-          }
-        );
-      })
+    const applyResult = await sendApplyScriptsMessage(
+      importedScripts.map((script) => script.id)
     );
+
+    if (!applyResult.success) {
+      console.error(
+        "Failed to apply imported scripts to matching tabs:",
+        applyResult
+      );
+    }
+
+    return { scripts: importedScripts, replaced: replacedIds.size };
   }
-
-  const applyResult = await sendApplyScriptsMessage(
-    importedScripts.map((script) => script.id)
-  );
-
-  if (!applyResult.success) {
-    console.error(
-      "Failed to apply imported scripts to matching tabs:",
-      applyResult
-    );
-  }
-
-  return importedScripts;
-});
+);

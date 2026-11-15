@@ -4,6 +4,7 @@ import { chromium } from "@playwright/test";
 import path from "node:path";
 import driveConfiguration from "../../config/google-drive.json" with { type: "json" };
 import { OptionsPage, ScriptsPage } from "../page-objects";
+import { ensureUserScriptsAllowed } from "../helpers/user-scripts-permission";
 import {
   replaceMonacoEditorContent,
   saveMonacoEditor,
@@ -479,13 +480,7 @@ test("automatic Drive upload, offline save and clean-install hydration preserve 
     await permission.goto(
       "chrome://extensions/?id=" + new URL(restarted.url()).host
     );
-    const allow = permission.getByRole("button", {
-      name: /^Allow User Scripts/,
-    });
-    await allow.waitFor();
-    if ((await allow.getAttribute("aria-pressed")) !== "true") {
-      await allow.click();
-    }
+    await ensureUserScriptsAllowed(permission);
     await permission.close();
     const restored = await restoredContext.newPage();
     await restored.goto(

@@ -2,7 +2,7 @@ import { test, expect, buildUserscript } from "../fixtures";
 import { OptionsPage, ScriptsPage } from "../page-objects";
 import { expandProblemsDrawer, typescriptEditor } from "../helpers/monaco";
 
-test("Error Lens clips to one line, retains full hover text, and resizes with the editor", async ({
+test("Error Lens clips to one line, retains full hover text, passes clicks to the line, and resizes with the editor", async ({
   optionsPage,
   clearStorage,
   seedStorage,
@@ -47,8 +47,27 @@ test("Error Lens clips to one line, retains full hover text, and resizes with th
   await expect(message).toHaveCSS("text-overflow", "ellipsis");
   const fullMessage = (await message.textContent())!.trim();
   expect(fullMessage).toContain("displayName");
-  await message.hover();
-  await expect(message).toHaveAttribute("title", fullMessage);
+  await expect(editor.locator(".error-lens-gutter")).toHaveAttribute(
+    "title",
+    fullMessage
+  );
+
+  // The message overlays the line's trailing space but must not capture clicks.
+  const problemLine = editor.locator(".view-line", {
+    hasText: "export const p:",
+  });
+  const lensBox = (await message.boundingBox())!;
+  await optionsPage.mouse.click(
+    lensBox.x + lensBox.width / 2,
+    lensBox.y + lensBox.height / 2
+  );
+  const lineBox = (await problemLine.boundingBox())!;
+  await expect
+    .poll(async () => {
+      const cursor = await editor.locator(".cursor").first().boundingBox();
+      return cursor ? Math.round(cursor.y - lineBox.y) : null;
+    })
+    .toBe(0);
 
   const checkLayout = async (): Promise<void> => {
     await expect

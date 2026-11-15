@@ -1,4 +1,3 @@
-import { transactionalEnabled } from "@shared/publication/client";
 import { isMissingTabError } from "./badge";
 import { executeUserScript } from "./user-scripts-executor";
 import { resolveModuleGraph, affectedConsumers } from "@shared/modules/graph";
@@ -376,9 +375,9 @@ export async function injectMatchingScripts(
     const pinned = await pinDocument(tabId, url);
 
     // This record lives as long as the document, so it stays out of the
-    // aggregate. Same-document events (SPA routes, bfcache) must not rerun.
+    // aggregate. Same-document events (SPA routes, bfcache) must not rerun,
+    // whichever storage backend is active.
     if (
-      (await transactionalEnabled()) &&
       !(await recordDocumentStep(
         tabId,
         pinned.documentId,
