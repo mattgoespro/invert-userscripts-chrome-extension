@@ -1,0 +1,13 @@
+.not-interested-metadata-btn {
+  padding-left: auto;
+  font: 14px Roboto;
+  line-height: 1.2;
+  color: var(--yt-spec-text-primary);
+  background-color: var(--yt-spec-badge-chip-background);
+  border: 1px solid var(--yt-spec-10-percent-layer);
+  border-radius: 4px;
+
+  &:hover {
+    cursor: pointer;
+  }
+}

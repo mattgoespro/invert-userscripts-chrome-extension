@@ -1,4 +1,13 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- global API */
+import { retry } from "./dom-utils";
+import { createLogger } from "./logger";
+import {
+  VideoDetails,
+  VideoQuality,
+  QualityObserverUpdate,
+  ResolveAndObserveVideoOptions,
+  EmbeddedVideoDetailsMessage,
+} from "./view-video-source-common.types";
+
 const VIDEO_SELECTOR_RETRY_LIMIT = 500;
 const VIDEO_SELECTOR_RETRY_INTERVAL = 2e3;
 const VIDEO_QUALITY_CHECK_INTERVAL = 1e3;
@@ -6,39 +15,39 @@ const VIDEO_QUALITY_FULL_HD_CHECKS_LIMIT = 10;
 const VIDEO_QUALITY_RESOLUTION_THRESHOLD = 360;
 const EMBEDDED_FRAME_MESSAGE_SOURCE = "embeddedFrame";
 
-function isTopLevelFrame() {
-  return window.self === window.top;
-}
+const log = createLogger("View Video Source | Common");
 
-function getVideoSourceUrl(videoElement: HTMLVideoElement): string {
+export function getVideoSourceUrl(videoElement: HTMLVideoElement): string {
   return videoElement.currentSrc || videoElement.src;
 }
 
-function hasVideoLoadFailed(videoElement: HTMLVideoElement): boolean {
+export function hasVideoLoadFailed(videoElement: HTMLVideoElement): boolean {
   return videoElement.error != null;
 }
 
-function videoDetailsFromElement(videoElement: HTMLVideoElement): VideoDetails {
+export function videoDetailsFromElement(
+  videoElement: HTMLVideoElement
+): VideoDetails {
   return {
     src: getVideoSourceUrl(videoElement),
     dpi: videoElement.videoHeight,
   };
 }
 
-function getQuality(dpi: number): VideoQuality {
+export function getQuality(dpi: number): VideoQuality {
   if (dpi > 0 && dpi < 720) return "standard";
   if (dpi >= 720 && dpi < 1080) return "hd";
   if (dpi >= 1080) return "full-hd";
   return "none";
 }
 
-function findVideoElementInDocument() {
+export function findVideoElementInDocument() {
   return retry(
     () => {
       const videos = Array.from(document.querySelectorAll("video"));
 
       if (videos.length === 0) {
-        window.log.warn("No video elements have been loaded in page yet...");
+        log.warn("No video elements have been loaded in page yet...");
         return null;
       }
 
@@ -48,9 +57,9 @@ function findVideoElementInDocument() {
 
       if (readyVideos.length >= 1) {
         if (readyVideos.length > 1) {
-          window.log.warn("Multiple videos found, returning the first result.");
+          log.warn("Multiple videos found, returning the first result.");
         } else {
-          window.log.info("Resolved video element.");
+          log.info("Resolved video element.");
         }
         return readyVideos[0];
       }
@@ -59,11 +68,11 @@ function findVideoElementInDocument() {
 
       if (failedVideos.length >= 1) {
         if (failedVideos.length > 1) {
-          window.log.warn(
+          log.warn(
             "Multiple videos failed to load, returning the first result."
           );
         } else {
-          window.log.warn("Resolved video element, but it failed to load.");
+          log.warn("Resolved video element, but it failed to load.");
         }
         return failedVideos[0];
       }
@@ -80,7 +89,7 @@ function findVideoElementInDocument() {
   );
 }
 
-function observeVideoQuality(
+export function observeVideoQuality(
   videoElement: HTMLVideoElement,
   onUpdate: (update: QualityObserverUpdate) => void
 ) {
@@ -90,7 +99,7 @@ function observeVideoQuality(
     checkCount++;
     const details = videoDetailsFromElement(videoElement);
 
-    window.log.info(
+    log.info(
       `Updated video details:
 			URL: ${details.src}
 			Quality: ${details.dpi === 0 ? "loading..." : `${details.dpi}p`}
@@ -105,7 +114,7 @@ function observeVideoQuality(
   }, VIDEO_QUALITY_CHECK_INTERVAL);
 }
 
-function handleQualityObserverUpdate(
+export function handleQualityObserverUpdate(
   videoElement: HTMLVideoElement,
   { details, checkCount, stop }: QualityObserverUpdate,
   onDetails: (details: VideoDetails) => void,
@@ -118,7 +127,7 @@ function handleQualityObserverUpdate(
   }
 
   if (checkCount === VIDEO_QUALITY_FULL_HD_CHECKS_LIMIT) {
-    window.log.warn(
+    log.warn(
       `Video quality didn't changed to Full HD, quality checker completing with DPI '${details.dpi}p'.`
     );
     stop();
@@ -126,7 +135,7 @@ function handleQualityObserverUpdate(
     return;
   }
 
-  window.log.info(
+  log.info(
     `Quality checks made: ${checkCount}/${VIDEO_QUALITY_FULL_HD_CHECKS_LIMIT}`
   );
 
@@ -134,13 +143,15 @@ function handleQualityObserverUpdate(
 
   if (getQuality(details.dpi) === "full-hd") {
     stop();
-    window.log.info(
+    log.info(
       "Video quality changed to Full HD! The quality observer has ended."
     );
   }
 }
 
-async function resolveAndObserveVideo(options: ResolveAndObserveVideoOptions) {
+export async function resolveAndObserveVideo(
+  options: ResolveAndObserveVideoOptions
+) {
   const {
     onDetails,
     onVideoResolved,
@@ -161,21 +172,21 @@ async function resolveAndObserveVideo(options: ResolveAndObserveVideoOptions) {
     const { code, message } = videoElement.error;
     const src = getVideoSourceUrl(videoElement);
 
-    window.log.warn(
+    log.warn(
       `Video player encountered an error (MediaError ${code}): ${
         message || "no message"
       }`
     );
 
     if (src) {
-      window.log.warn(`Failed video source URL: ${src}`);
+      log.warn(`Failed video source URL: ${src}`);
     }
 
     onPlayerError?.(videoElement.error);
     return;
   }
 
-  window.log.info(foundMessage);
+  log.info(foundMessage);
 
   observeVideoQuality(videoElement, (update) =>
     handleQualityObserverUpdate(videoElement, update, onDetails, () =>
@@ -184,13 +195,13 @@ async function resolveAndObserveVideo(options: ResolveAndObserveVideoOptions) {
   );
 }
 
-function preparePage() {
+export function preparePage() {
   if (location.href.includes("camwhores.tv")) {
     document.querySelector("#camsoda-embed")?.remove();
   }
 }
 
-function isEmbeddedVideoDetailsMessage(
+export function isEmbeddedVideoDetailsMessage(
   data: unknown
 ): data is EmbeddedVideoDetailsMessage {
   if (data == null || typeof data !== "object") {
@@ -204,8 +215,8 @@ function isEmbeddedVideoDetailsMessage(
   );
 }
 
-function postVideoDetailsToParent(details: VideoDetails) {
-  window.log.info("Sending video details to parent frame...");
+export function postVideoDetailsToParent(details: VideoDetails) {
+  log.info("Sending video details to parent frame...");
   window.parent.postMessage(
     {
       source: EMBEDDED_FRAME_MESSAGE_SOURCE,
@@ -213,5 +224,5 @@ function postVideoDetailsToParent(details: VideoDetails) {
     } satisfies EmbeddedVideoDetailsMessage,
     "*"
   );
-  window.log.info(`${location.href}: sent video details to parent frame`);
+  log.info(`${location.href}: sent video details to parent frame`);
 }

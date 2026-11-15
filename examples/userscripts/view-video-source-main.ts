@@ -1,5 +1,26 @@
-window.log = createLogger("Main | View Video Source");
-window.toaster = null;
+import { getButtonMetadata, useButton } from "./button";
+import { containsEmbeddedFrame, isTopLevelFrame } from "./dom-frame-detection";
+import {
+  makeResizable,
+  makeDraggable,
+  openUrl,
+  createPageBanner,
+  injectFonts,
+} from "./dom-utils";
+import { createLogger } from "./logger";
+import { createIcon, linkMaterialIcons } from "./material-icons";
+import { createToaster } from "./toasts";
+import { Toaster } from "./toasts.types";
+import {
+  resolveAndObserveVideo,
+  isEmbeddedVideoDetailsMessage,
+  preparePage,
+  getVideoSourceUrl,
+} from "./view-video-source-common";
+import { VideoDetails } from "./view-video-source-common.types";
+
+const log = createLogger("Main | View Video Source");
+let toaster: Toaster | null = null;
 
 let isPreviewOpen = false;
 
@@ -13,9 +34,9 @@ const [copySourceButton, updateCopySourceButton] = useButton("Copy URL", {
   disabled: true,
   onClickFn: () => () => {
     navigator.clipboard.writeText(
-      getDataAttributeObject(viewSourceButton).src as string
+      getButtonMetadata(viewSourceButton).src as string
     );
-    window.toaster?.showToast("info", "Copied video source URL to clipboard.");
+    toaster?.showToast("info", "Copied video source URL to clipboard.");
   },
 });
 
@@ -36,7 +57,7 @@ const [openPreviewBoxButton, updateOpenPreviewBoxButton] = useButton(
 );
 
 function getUpdateButtonDpiText(button: HTMLButtonElement, dpi: number) {
-  const { text } = getDataAttributeObject(button);
+  const { text } = getButtonMetadata(button);
   return `${text} (${dpi === 0 ? "loading..." : `${dpi}p`})`;
 }
 
@@ -47,16 +68,16 @@ function applyVideoDetailsToBanner(
   const { dedup = false, logParentUpdate = false } = options;
 
   if (dedup) {
-    const current = getDataAttributeObject(viewSourceButton);
+    const current = getButtonMetadata(viewSourceButton);
 
     if (current.src === details.src && current.dpi === details.dpi) {
-      window.log.info("Button data src and dpi are equal, ignoring.");
+      log.info("Button data src and dpi are equal, ignoring.");
       return;
     }
   }
 
   if (logParentUpdate) {
-    window.log.info("Parent frame updating banner...");
+    log.info("Parent frame updating banner...");
   }
 
   const sharedData = { src: details.src, dpi: details.dpi };
@@ -107,11 +128,11 @@ async function runLocalVideoResolver() {
       });
     },
     onNotFound: () => {
-      window.log.warn("Unable to find video in page.");
-      window.toaster?.showToast("warn", "Unable to find video in page.");
+      log.warn("Unable to find video in page.");
+      toaster?.showToast("warn", "Unable to find video in page.");
     },
     onPlayerError: () => {
-      window.toaster?.showToast("error", "Video player failed to load.");
+      toaster?.showToast("error", "Video player failed to load.");
     },
   });
 }
@@ -147,7 +168,7 @@ function createVideoPreview(srcUrl: string) {
 
 function onOpenVideoSourceClick(srcUrl: string) {
   return () => {
-    window.log.info("opening video source URL in new tab...");
+    log.info("opening video source URL in new tab...");
 
     if (srcUrl.startsWith("blob:")) {
       alert(
@@ -172,8 +193,8 @@ function createBanner() {
     logVideoElementButton
   );
   document.body.appendChild(banner);
-  window.log.info("Created page banner.");
-  window.toaster = createToaster(banner);
+  log.info("Created page banner.");
+  toaster = createToaster(banner);
 }
 
 /**
@@ -195,7 +216,7 @@ function listenForEmbeddedVideoDetails() {
       return;
     }
 
-    window.log.info("Received video details from embedded frame.");
+    log.info("Received video details from embedded frame.");
     applyVideoDetailsToBanner(msgEvent.data.videoDetails);
   });
 }
@@ -207,26 +228,22 @@ function listenForEmbeddedVideoDetails() {
  */
 async function initViewVideoSourceMain() {
   if (!isTopLevelFrame()) {
-    window.log.warn(
-      "view-video-source-main is intended for the top frame; aborting."
-    );
+    log.warn("view-video-source-main is intended for the top frame; aborting.");
     return;
   }
 
-  window.log.info(`${location.href} is the top frame.`);
+  log.info(`${location.href} is the top frame.`);
   createBanner();
   listenForEmbeddedVideoDetails();
 
   if (containsEmbeddedFrame()) {
-    window.log.info(`${location.href} contains an embedded frame.`);
-    window.log.info(
-      `${location.origin}: waiting for updates from embedded frame...`
-    );
+    log.info(`${location.href} contains an embedded frame.`);
+    log.info(`${location.origin}: waiting for updates from embedded frame...`);
     return;
   }
 
-  window.log.info("No embedded video frame found.");
-  window.log.info("Starting local video source resolver...");
+  log.info("No embedded video frame found.");
+  log.info("Starting local video source resolver...");
   await runLocalVideoResolver();
 }
 
@@ -235,7 +252,7 @@ async function loadViewVideoSourceMain() {
     linkMaterialIcons();
     injectFonts("Open Sans");
 
-    window.log.info(
+    log.info(
       `Injected ujs-view-video-source-main script into document with url: ${window.location.href}`
     );
 

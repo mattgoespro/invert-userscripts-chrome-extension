@@ -1,32 +1,23 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- global API */
-/**
- * Check if the current window is the parent (top) frame.
- *
- * @param window the window object
- */
-function isParentFrame(window: Window): boolean {
-  return window === window.parent;
-}
+import { PrimaryIframeElement } from "./dom-frame-detection.types";
 
 /**
- * Check if the current window is embedded within another frame.
- * @param window the window object
+ * Check if the current window is the top level frame.
  */
-function isEmbeddedFrame(window: Window): boolean {
-  return window !== window.parent;
+export function isTopLevelFrame(): boolean {
+  return window.self === window.top;
 }
 
 /**
  * Check if the current window contains an embedded frame.
  */
-function containsEmbeddedFrame(): boolean {
+export function containsEmbeddedFrame(): boolean {
   return findPrimaryIframe() != null;
 }
 
 /**
  * Finds and returns the iframe HTML element most likely to contain the page's primary content (eg. an embedded video).
  */
-function findPrimaryIframe(): HTMLIFrameElement | null {
+export function findPrimaryIframe(): PrimaryIframeElement | null {
   const iframes = Array.from(document.querySelectorAll("iframe"));
 
   if (iframes.length === 0) {
@@ -148,7 +139,7 @@ function findPrimaryIframe(): HTMLIFrameElement | null {
   }
 
   const metrics: {
-    iframe: HTMLIFrameElement;
+    iframe: PrimaryIframeElement;
     rect: DOMRect;
     area: number;
     visibleArea: number;
@@ -175,7 +166,7 @@ function findPrimaryIframe(): HTMLIFrameElement | null {
     });
   }
 
-  let best: HTMLIFrameElement | null = null;
+  let best: PrimaryIframeElement | null = null;
   let bestScore = -Infinity;
 
   for (const { iframe, rect, area, visibleArea } of metrics) {
@@ -335,7 +326,7 @@ function findPrimaryIframe(): HTMLIFrameElement | null {
           score += 4;
         }
       }
-    } catch (_) {
+    } catch {
       // Cross-origin iframe.
       // Ignore; geometry-based scoring still works.
     }

@@ -1,4 +1,16 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- global API */
+import {
+  LevelsPriority,
+  LogLevel,
+  LogColors,
+  LogPrefixFn,
+  LoggerOptions,
+  Logger,
+  CreateLogMessageFn,
+  LogMessage,
+  CreateLogMessageOptions,
+} from "./logger.types";
+import { prettyStringify } from "./pretty-stringify";
+
 const levelsPriority: LevelsPriority = {
   debug: -1,
   verbose: 0,
@@ -121,7 +133,7 @@ function coalesceLoggerOptions(options: LoggerOptions): LoggerOptions {
  *
  * @param name the log message prefix
  */
-function createLogger(name: string, options?: LoggerOptions): Logger {
+export function createLogger(name: string, options?: LoggerOptions): Logger {
   const coercedOptions = coalesceLoggerOptions(options);
 
   const createLogMessage: CreateLogMessageFn = (

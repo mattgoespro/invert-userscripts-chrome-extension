@@ -8,6 +8,9 @@
     "types": [],
     "strict": false,
     "outDir": "./out",
-    "rootDir": "userscripts"
+    "rootDir": "userscripts",
+    "paths": {
+      "scripts/*": ["./userscripts/*"]
+    }
   }
 }

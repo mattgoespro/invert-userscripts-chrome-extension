@@ -1,3 +1,5 @@
+import { PrettyStringifyOptions } from "./pretty-stringify.types";
+
 /**
  * Converts a given value to a pretty-printed string representation.
  *
@@ -7,7 +9,7 @@
  * @returns The pretty-printed string representation of the value.
  * @throws Will throw an error if the value type is unsupported.
  */
-function prettyStringify(
+export function prettyStringify(
   value: unknown,
   options: PrettyStringifyOptions,
   indent = 0

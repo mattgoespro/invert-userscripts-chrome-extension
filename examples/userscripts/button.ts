@@ -1,5 +1,14 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- global API */
-window.log = createLogger("Button | DOM Components");
+import {
+  UseButtonOptions,
+  UseButtonUpdateFn,
+  UseButtonUpdateData,
+  HTMLButtonOnClick,
+  UseButtonOnClickCallback,
+} from "./button.types";
+import { convertToCamelCase } from "./dom-utils";
+import { createLogger } from "./logger";
+
+const log = createLogger("Button | DOM Components");
 
 /**
  * Create a button of the specified type.
@@ -14,7 +23,7 @@ window.log = createLogger("Button | DOM Components");
  *		- `href`: (optional) the target url of a link button
  *    - `classes`: (optional) list of additional css classes to apply
  */
-function useButton(
+export function useButton(
   text: string,
   { onClickFn, classes, disabled, data }: UseButtonOptions
 ): [HTMLButtonElement, UseButtonUpdateFn] {
@@ -46,7 +55,7 @@ function createButtonClickHandler(
     // initialized, a new callback function without parameters must be returned,
     // so we add the return value of the provided callback function as the click listener.
     if (onClickFn == null) {
-      window.log.warn("No click listener provided.");
+      log.warn("No click listener provided.");
       return;
     }
 
@@ -81,9 +90,9 @@ function applyButtonUpdate(
     button.onclick = createButtonClickHandler(button, updateEventOnClickFn);
   }
 
-  const currentData = getDataAttributeObject(button);
+  const currentData = getButtonMetadata(button);
   const updatedData = { ...currentData, ...updateEventData };
-  setDataAttributeObject(button, updatedData);
+  setButtonMetadata(button, updatedData);
 }
 
 /**
@@ -93,7 +102,9 @@ function applyButtonUpdate(
  *
  * @param element the element with the `data` attribute
  */
-function getDataAttributeObject(element: HTMLElement): Record<string, unknown> {
+export function getButtonMetadata(
+  element: HTMLElement
+): Record<string, unknown> {
   const val = element.getAttribute("data");
 
   if (val == null) {
@@ -107,14 +118,14 @@ function getDataAttributeObject(element: HTMLElement): Record<string, unknown> {
  * Sets the stringified `data` attribute value of
  * an element.
  */
-function setDataAttributeObject(
+export function setButtonMetadata(
   element: HTMLElement,
   data: Record<string, unknown>
 ): void {
   element.setAttribute("data", JSON.stringify(data));
 }
 
-function createIconButton(
+export function createIconButton(
   icon: string,
   {
     onClickFn,

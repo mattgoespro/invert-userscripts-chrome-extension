@@ -1,4 +1,12 @@
-window.log = createLogger("Embedded | View Video Source");
+import { isTopLevelFrame } from "./dom-frame-detection";
+import { createLogger } from "./logger";
+import {
+  resolveAndObserveVideo,
+  postVideoDetailsToParent,
+  preparePage,
+} from "./view-video-source-common";
+
+const log = createLogger("Embedded | View Video Source");
 
 /**
  * Embedded-frame entry: resolve the video here and forward details to the
@@ -6,22 +14,22 @@ window.log = createLogger("Embedded | View Video Source");
  */
 async function initViewVideoSourceEmbedded() {
   if (isTopLevelFrame()) {
-    window.log.warn(
+    log.warn(
       "view-video-source-embedded is intended for embedded frames; aborting."
     );
     return;
   }
 
-  window.log.info(`Running in embedded frame URL: `, location.origin);
-  window.log.info("Starting video source resolver...");
+  log.info(`Running in embedded frame URL: `, location.origin);
+  log.info("Starting video source resolver...");
 
   await resolveAndObserveVideo({
     onDetails: postVideoDetailsToParent,
     onNotFound: () => {
-      window.log.warn("Unable to find video in embedded frame.");
+      log.warn("Unable to find video in embedded frame.");
     },
     onPlayerError: () => {
-      window.log.warn("Video player failed to load in the embedded frame.");
+      log.warn("Video player failed to load in the embedded frame.");
     },
     foundMessage: "Found video in embedded frame. Starting quality observer...",
   });
@@ -29,7 +37,7 @@ async function initViewVideoSourceEmbedded() {
 
 async function loadViewVideoSourceEmbedded() {
   try {
-    window.log.info(
+    log.info(
       `Injected ujs-view-video-source-embedded script into document with url: ${window.location.href}`
     );
 

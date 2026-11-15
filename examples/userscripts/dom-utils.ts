@@ -1,4 +1,6 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- global API */
+import { RetryOptions } from "./dom-utils.types";
+import { createLogger } from "./logger";
+
 const log = createLogger("DOM Utils | Utility");
 
 /**
@@ -19,7 +21,7 @@ const DEFAULT_RETRY_OPTIONS: Required<RetryOptions> = {
 /**
  * Copy text to the clipboard.
  */
-function copyToClipboard(text: string) {
+export function copyToClipboard(text: string) {
   navigator.clipboard.writeText(text);
 }
 
@@ -45,7 +47,7 @@ function copyToClipboard(text: string) {
  * @returns the result of the function callback if resolved to
  *   a non-null value.
  */
-async function retry<T>(
+export async function retry<T>(
   retryFn: () => T | Promise<T>,
   options: RetryOptions = {}
 ) {
@@ -96,7 +98,7 @@ async function retry<T>(
  * @param retryInterval the time to wait between conditional checks (ms)
  *
  */
-async function waitUntil(
+export async function waitUntil(
   conditionFn: () => boolean | Promise<boolean>,
   retryInterval: number
 ) {
@@ -116,7 +118,7 @@ async function waitUntil(
  * @returns a new Promise that resolves to `null`
  *   after the specified wait time.
  */
-async function wait(time: number) {
+export async function wait(time: number) {
   return new Promise((resolve) => setTimeout(() => resolve(null), time));
 }
 
@@ -125,7 +127,7 @@ async function wait(time: number) {
  *
  * @returns the string as a camel-case.
  */
-function convertToCamelCase(text: string): string {
+export function convertToCamelCase(text: string): string {
   const [firstWord, ...restWords] = text.split(" ");
   const firstWordLetter = firstWord.charAt(0).toLowerCase();
   const restOfFirstWord = firstWord.slice(1);
@@ -136,7 +138,7 @@ function convertToCamelCase(text: string): string {
 /**
  * CSS styles object type
  */
-interface CSSStylesObject {
+export interface CSSStylesObject {
   [key: string]: string | number;
 }
 
@@ -149,7 +151,7 @@ interface CSSStylesObject {
  *
  * @returns the element with the styles applied
  */
-function addStyles(
+export function addStyles(
   element: HTMLElement,
   styles: CSSStylesObject
 ): CSSStyleDeclaration {
@@ -162,7 +164,7 @@ function addStyles(
  *
  * @param elements the elements to add to the banner
  */
-function createPageBanner(...elements: HTMLElement[]) {
+export function createPageBanner(...elements: HTMLElement[]) {
   const banner = document.createElement("div");
   banner.classList.add("ujs-page-banner");
 
@@ -177,7 +179,7 @@ function createPageBanner(...elements: HTMLElement[]) {
  *
  * @param elements the elements to add to the banner
  */
-function createPageSidebar(...elements: HTMLElement[]) {
+export function createPageSidebar(...elements: HTMLElement[]) {
   const banner = document.createElement("div");
   banner.classList.add("ujs-page-sidebar");
 
@@ -190,7 +192,7 @@ function createPageSidebar(...elements: HTMLElement[]) {
  * Enables resizing from the bottom-right corner.
  * @param {HTMLDivElement} el
  */
-function makeResizable(el: HTMLDivElement, parent: HTMLDivElement = el) {
+export function makeResizable(el: HTMLDivElement, parent: HTMLDivElement = el) {
   const resizer = document.createElement("div");
   resizer.classList.add("ujs-element-resizer");
   parent.appendChild(resizer);
@@ -229,7 +231,7 @@ function makeResizable(el: HTMLDivElement, parent: HTMLDivElement = el) {
  * @param {HTMLDivElement} el The container element to move
  * @param {HTMLDivElement} handle The element that acts as the draggable handle
  */
-function makeDraggable(el: HTMLDivElement, handle: HTMLDivElement) {
+export function makeDraggable(el: HTMLDivElement, handle: HTMLDivElement) {
   let offsetX = 0;
   let offsetY = 0;
   let isDragging = false;
@@ -267,7 +269,7 @@ function makeDraggable(el: HTMLDivElement, handle: HTMLDivElement) {
  *
  * @param url the URL to open in a new tab
  */
-function openUrl(url: string) {
+export function openUrl(url: string) {
   if (openTabFn != null) {
     openTabFn.call(window, url, "_blank");
     log.info("Opened new tab with URL: ", url);
@@ -323,7 +325,7 @@ function openUrl(url: string) {
  * @param getModule reads the module on every check, so a module that loads
  *   after the call is still picked up
  */
-async function waitForModule(getModule: () => unknown) {
+export async function waitForModule(getModule: () => unknown) {
   await retry(() => getModule() != null);
 }
 
@@ -333,7 +335,7 @@ async function waitForModule(getModule: () => unknown) {
  * @param fontFamilies the list of Google fonts families
  * to inject into the page.
  */
-async function injectFonts(...fontFamilies: string[]) {
+export async function injectFonts(...fontFamilies: string[]) {
   await waitForModule(() => (window as Window & { WebFont?: unknown }).WebFont);
 
   // @ts-expect-error - WebFont is loaded globally from CDN and does not have types

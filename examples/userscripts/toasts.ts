@@ -1,4 +1,8 @@
-function _getToastContainer() {
+import { Toaster, ToastLevel } from "./toasts.types";
+
+const TOAST_DISMISS_ANIMATION_DURATION = 500;
+
+function getToastContainer() {
   let container = document.querySelector(".ujs-toast-container");
 
   if (container == null) {
@@ -10,9 +14,12 @@ function _getToastContainer() {
   return container;
 }
 
-const TOAST_DISMISS_ANIMATION_DURATION = 500;
-
-function _createToastElement(level, message, { duration = 3000 }) {
+function createToast(
+  level: ToastLevel,
+  message: string,
+  options: { duration?: number } = {}
+) {
+  const { duration = 3000 } = options;
   const toast = document.createElement("div");
   toast.setAttribute("duration", duration.toString());
   toast.classList.add("ujs-toast", `ujs-toast-${level ?? "info"}`);
@@ -51,11 +58,14 @@ function _createToastElement(level, message, { duration = 3000 }) {
   return toast;
 }
 
-/* eslint-disable @typescript-eslint/no-unused-vars -- global API */
-function createToaster(toastContainer = _getToastContainer()) {
+export function createToaster(toastContainer = getToastContainer()): Toaster {
   return {
-    showToast: (level, message, options: { duration?: number } = {}) => {
-      const toastElement = _createToastElement(level, message, {
+    showToast: (
+      level: ToastLevel,
+      message: string,
+      options: { duration?: number } = {}
+    ) => {
+      const toastElement = createToast(level, message, {
         duration: options.duration,
       });
 
@@ -63,4 +73,3 @@ function createToaster(toastContainer = _getToastContainer()) {
     },
   };
 }
-/* eslint-enable @typescript-eslint/no-unused-vars */

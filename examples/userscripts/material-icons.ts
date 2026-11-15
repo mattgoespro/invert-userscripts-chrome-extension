@@ -1,8 +1,7 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- global API */
 /**
  * Attaches the Material Icons font family link to the page.
  */
-function linkMaterialIcons(): void {
+export function linkMaterialIcons(): void {
   const link = document.createElement("link");
   link.href =
     "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200";
@@ -18,7 +17,7 @@ function linkMaterialIcons(): void {
  * @param size the icon size (no unit suffix)
  * @param color the icon color
  */
-function createIcon(
+export function createIcon(
   name: string,
   size: number = 18,
   color: string = "white"

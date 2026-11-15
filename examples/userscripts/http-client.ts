@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- global API */
 const commonHeaders = {
   Accept: "application/json",
   "User-Agent":
@@ -6,7 +5,7 @@ const commonHeaders = {
   "Accept-Encoding": "gzip, deflate, br",
 };
 
-class HttpClient {
+export class HttpClient {
   async getJson(url) {
     const rsp = await fetch(url, {
       method: "GET",
