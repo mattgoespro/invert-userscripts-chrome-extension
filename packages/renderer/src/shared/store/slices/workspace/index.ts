@@ -25,6 +25,14 @@ const selectScriptErrorsMemo = createSelector(
     flattenScriptErrors(errorsByLanguage)
 );
 
+const selectProblemSummaryMemo = createSelector(
+  [selectScriptErrorsMemo],
+  (errors) => ({
+    count: errors.length,
+    hasErrors: errors.some((error) => error.severity === "error"),
+  })
+);
+
 const workspaceSlice = createSlice({
   name: "workspace",
   initialState,
@@ -55,15 +63,15 @@ const workspaceSlice = createSlice({
     selectScriptErrors: (state, scriptId: string) => {
       return selectScriptErrorsMemo(state, scriptId);
     },
-    selectErrorCount: (state, scriptId: string) => {
-      return selectScriptErrorsMemo(state, scriptId).length;
+    selectProblemSummary: (state, scriptId: string) => {
+      return selectProblemSummaryMemo(state, scriptId);
     },
   },
 });
 
 export const { setScriptErrors } = workspaceSlice.actions;
 
-export const { selectScriptErrors, selectErrorCount } =
+export const { selectScriptErrors, selectProblemSummary } =
   workspaceSlice.selectors;
 
 export default workspaceSlice.reducer;

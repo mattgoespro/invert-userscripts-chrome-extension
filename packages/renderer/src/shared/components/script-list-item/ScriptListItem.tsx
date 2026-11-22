@@ -7,13 +7,13 @@ import {
 } from "@/shared/store/slices/userscripts/messaging";
 import { toggleUserscript } from "@/shared/store/slices/userscripts/thunks.crud";
 import { Userscript } from "@shared/model";
-import { selectErrorCount } from "@/shared/store/slices/workspace";
+import { selectProblemSummary } from "@/shared/store/slices/workspace";
 import { summarizeUrlPatterns } from "@/shared/utils/script-site";
 import { PackageIcon } from "lucide-react";
 import clsx from "clsx";
 import { useDispatch, useSelector } from "react-redux";
 
-type WorkspaceRoot = Parameters<typeof selectErrorCount>[0];
+type WorkspaceRoot = Parameters<typeof selectProblemSummary>[0];
 
 type ScriptListItemProps = {
   script: Userscript;
@@ -47,9 +47,20 @@ export function ScriptListItem({
   const dispatch = useDispatch() as unknown as ThunkDispatch;
   const isModified = useSelector(selectIsDraftDirty(script.id));
   // The popup store has no workspace slice, so problems are only counted in the IDE.
-  const problemCount = useSelector((state: Partial<WorkspaceRoot>) =>
-    state.workspace ? selectErrorCount(state as WorkspaceRoot, script.id) : 0
+  const problems = useSelector((state: Partial<WorkspaceRoot>) =>
+    state.workspace
+      ? selectProblemSummary(state as WorkspaceRoot, script.id)
+      : undefined
   );
+  const problemCount = problems?.count ?? 0;
+  const hasOnlyWarnings = problemCount > 0 && !problems?.hasErrors;
+  const rowStyle = hasOnlyWarnings
+    ? active
+      ? "border-l-warning bg-warning/12"
+      : "border-l-transparent hover:bg-warning/7"
+    : active
+      ? "border-l-accent bg-selected"
+      : "border-l-transparent hover:bg-hover-overlay";
   const { toast } = useToast();
 
   const onSelectScript = () => {
@@ -100,9 +111,7 @@ export function ScriptListItem({
       className={clsx(
         "group grid cursor-default grid-cols-[minmax(0,1fr)_auto] items-center gap-x-sm border-l-[3px] py-1.5 pr-md pl-[calc(var(--spacing-md)-3px)] transition-colors duration-150",
         onScriptSelected && "cursor-pointer",
-        active
-          ? "border-l-accent bg-selected"
-          : "border-l-transparent hover:bg-hover-overlay"
+        rowStyle
       )}
       onClick={() => onSelectScript()}
     >
@@ -110,7 +119,13 @@ export function ScriptListItem({
         className={clsx(
           "overflow-hidden text-base text-ellipsis whitespace-nowrap",
           active ? "font-semibold" : "font-medium",
-          script.enabled ? "text-foreground" : "text-text-muted-strong"
+          script.enabled
+            ? hasOnlyWarnings
+              ? "text-warning"
+              : "text-foreground"
+            : hasOnlyWarnings
+              ? "text-warning/80"
+              : "text-text-muted-strong"
         )}
       >
         {onScriptSelected ? (
@@ -140,7 +155,10 @@ export function ScriptListItem({
         )}
         {problemCount > 0 && (
           <span
-            className="rounded-full bg-error-accent px-1.5 text-[11px] leading-4 font-bold text-on-accent tabular-nums"
+            className={clsx(
+              "rounded-full px-1.5 text-[11px] leading-4 font-bold text-on-accent tabular-nums",
+              hasOnlyWarnings ? "bg-warning" : "bg-error-accent"
+            )}
             title={`${problemCount} problem${problemCount === 1 ? "" : "s"}`}
           >
             {problemCount}

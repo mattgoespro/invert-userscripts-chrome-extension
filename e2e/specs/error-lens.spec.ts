@@ -196,6 +196,22 @@ test.describe("Editor error lens", () => {
     await expect(
       scssEditor.locator(".error-lens-line-warning").first()
     ).toBeVisible();
+    const scriptLabel = optionsPage
+      .getByRole("button", { name: script.name, exact: true })
+      .locator("xpath=..");
+    const scriptRow = scriptLabel.locator("xpath=..");
+    const rowCount = scriptRow.getByTitle(/^\d+ problems?$/);
+    const drawerCount = optionsPage
+      .getByRole("tab", { name: /^Problems \d+$/ })
+      .locator("span");
+    const sourceCount = optionsPage
+      .getByTestId("typescript-source")
+      .getByText("1 problem", { exact: true });
+
+    await expect(rowCount).toContainClass("bg-error-accent");
+    await expect(drawerCount).toContainClass("text-error-accent");
+    await expect(sourceCount).toContainClass("text-warning");
+
     await optionsPage.screenshot({
       path: testInfo.outputPath("error-lens.png"),
     });
@@ -213,6 +229,22 @@ test.describe("Editor error lens", () => {
       definitionsEditor.locator(".error-lens-message.error-lens-error").first()
     ).toBeVisible();
 
+    await replaceMonacoEditorContent(
+      definitionsEditor,
+      "export type Example = string;"
+    );
+    await expect(rowCount).toHaveText("1");
+    await expect(rowCount).toContainClass("bg-warning");
+    await expect(scriptLabel).toContainClass("text-warning/80");
+    await expect(scriptRow).toContainClass("border-l-warning bg-warning/12");
+    await expect(drawerCount).toHaveText("1");
+    await expect(drawerCount).toContainClass("text-warning");
+    await expect(
+      optionsPage
+        .getByRole("contentinfo", { name: "Status" })
+        .getByText("1 problem", { exact: true })
+    ).toContainClass("text-warning");
+
     // An error and an unused-local hint share this line. Show the strongest
     // severity and count the hint once despite its promoted warning marker.
     await replaceMonacoEditorContent(
@@ -229,5 +261,7 @@ test.describe("Editor error lens", () => {
       "Type 'number' is not assignable to type 'string'. (+1 more)"
     );
     await expect(warning).toHaveCount(0);
+    await expect(rowCount).toContainClass("bg-error-accent");
+    await expect(drawerCount).toContainClass("text-error-accent");
   });
 });

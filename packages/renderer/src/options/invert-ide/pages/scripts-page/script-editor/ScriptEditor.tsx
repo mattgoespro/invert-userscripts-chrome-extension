@@ -41,7 +41,6 @@ import {
   useState,
 } from "react";
 import { selectScriptErrors } from "@/shared/store/slices/workspace";
-import type { CompilationError } from "@shared/errors";
 import { EditorPaneHeader } from "./EditorPaneHeader";
 import { readBuildOutput, readBuildRejection } from "./live-output-result";
 import { ScriptDetailsPanel } from "./script-details/ScriptDetailsPanel";
@@ -87,16 +86,18 @@ export function ScriptEditor() {
   const scriptErrors = useAppSelector((state) =>
     selectScriptErrors(state, scriptId)
   );
-  const problemCounts = useMemo(() => {
-    const counts: Record<CompilationError["language"], number> = {
-      typescript: 0,
-      "type-definition": 0,
-      scss: 0,
+  const problemsByLanguage = useMemo(() => {
+    const problems = {
+      typescript: { count: 0, hasErrors: false },
+      "type-definition": { count: 0, hasErrors: false },
+      scss: { count: 0, hasErrors: false },
     };
     for (const error of scriptErrors) {
-      counts[error.language] += 1;
+      const summary = problems[error.language];
+      summary.count += 1;
+      summary.hasErrors ||= error.severity === "error";
     }
-    return counts;
+    return problems;
   }, [scriptErrors]);
 
   useEffect(() => {
@@ -326,7 +327,7 @@ export function ScriptEditor() {
                             filename="main.ts"
                             description="The script’s TypeScript source"
                             dirty={!!draft?.dirty.typescript}
-                            problemCount={problemCounts.typescript}
+                            problems={problemsByLanguage.typescript}
                             focused={focusedBuffer === "typescript"}
                           />
                           <div className="min-h-0 min-w-0 flex-1">
@@ -356,7 +357,7 @@ export function ScriptEditor() {
                             filename="types.d.ts"
                             description="Type declarations other scripts can import"
                             dirty={!!draft?.dirty.typeDefinitions}
-                            problemCount={problemCounts["type-definition"]}
+                            problems={problemsByLanguage["type-definition"]}
                             focused={focusedBuffer === "typeDefinitions"}
                           />
                           <div className="min-h-0 min-w-0 flex-1">
@@ -384,7 +385,7 @@ export function ScriptEditor() {
                         filename="styles.scss"
                         description="Styles injected alongside the script"
                         dirty={!!draft?.dirty.scss}
-                        problemCount={problemCounts.scss}
+                        problems={problemsByLanguage.scss}
                         focused={focusedBuffer === "scss"}
                       />
                       <div className="min-h-0 min-w-0 flex-1">

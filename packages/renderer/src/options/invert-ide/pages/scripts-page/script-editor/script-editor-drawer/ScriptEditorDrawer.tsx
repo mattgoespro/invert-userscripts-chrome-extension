@@ -13,7 +13,7 @@ import {
   selectOutputDrawerActiveTab,
   setOutputDrawerActiveTab,
 } from "@/shared/store/slices/ui";
-import { selectErrorCount } from "@/shared/store/slices/workspace";
+import { selectProblemSummary } from "@/shared/store/slices/workspace";
 import { CompilationError } from "@shared/errors";
 import type * as monaco from "monaco-editor";
 
@@ -69,8 +69,8 @@ export function ScriptEditorDrawer({
 }: ScriptEditorDrawerProps) {
   const dispatch = useAppDispatch();
   const activeTab = useAppSelector(selectOutputDrawerActiveTab);
-  const errorCount = useAppSelector((state) =>
-    selectErrorCount(state, script.id)
+  const { count: problemCount, hasErrors } = useAppSelector((state) =>
+    selectProblemSummary(state, script.id)
   );
 
   const onTabChange = (tab: ScriptEditorDrawerTab) => {
@@ -90,10 +90,14 @@ export function ScriptEditorDrawer({
         <span
           className={clsx(
             "tabular-nums",
-            errorCount > 0 ? "text-error-accent" : "text-text-muted-strong"
+            hasErrors
+              ? "text-error-accent"
+              : problemCount > 0
+                ? "text-warning"
+                : "text-text-muted-strong"
           )}
         >
-          {errorCount}
+          {problemCount}
         </span>
         {!isCollapsed && (
           <TabContent key="errors">

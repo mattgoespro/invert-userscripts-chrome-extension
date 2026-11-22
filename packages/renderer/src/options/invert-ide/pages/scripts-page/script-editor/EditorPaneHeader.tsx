@@ -4,7 +4,7 @@ type EditorPaneHeaderProps = {
   filename: string;
   description: string;
   dirty: boolean;
-  problemCount: number;
+  problems: { count: number; hasErrors: boolean };
   focused: boolean;
 };
 
@@ -13,7 +13,7 @@ export function EditorPaneHeader({
   filename,
   description,
   dirty,
-  problemCount,
+  problems: { count: problemCount, hasErrors },
   focused,
 }: EditorPaneHeaderProps) {
   return (
@@ -38,7 +38,12 @@ export function EditorPaneHeader({
         )}
       </div>
       {problemCount > 0 && (
-        <span className="ml-auto flex items-center pr-md text-[11px] text-error-accent">
+        <span
+          className={clsx(
+            "ml-auto flex items-center pr-md text-[11px]",
+            hasErrors ? "text-error-accent" : "text-warning"
+          )}
+        >
           {problemCount} problem{problemCount === 1 ? "" : "s"}
         </span>
       )}

@@ -7,7 +7,7 @@ import {
   setActiveSidebarTab,
 } from "@/shared/store/slices/ui";
 import { selectCurrentUserscript } from "@/shared/store/slices/userscripts";
-import { selectErrorCount } from "@/shared/store/slices/workspace";
+import { selectProblemSummary } from "@/shared/store/slices/workspace";
 import { useDriveSyncStatus } from "../../hooks/useDriveSyncStatus";
 import { requestSettingsSection } from "../../pages/settings-page/settings-navigation";
 import { describeRunAt } from "../../shared/run-at";
@@ -35,8 +35,8 @@ export function StatusBar() {
   const script = useAppSelector(selectCurrentUserscript);
   const scriptId = script?.id ?? "";
   const isDirty = useAppSelector(selectIsDraftDirty(scriptId));
-  const problemCount = useAppSelector((state) =>
-    selectErrorCount(state, scriptId)
+  const { count: problemCount, hasErrors } = useAppSelector((state) =>
+    selectProblemSummary(state, scriptId)
   );
   const drive = useDriveSyncStatus();
   const showScript = activeTab === "scripts" && !!script;
@@ -66,7 +66,11 @@ export function StatusBar() {
           <span
             className={clsx(
               itemClass,
-              problemCount > 0 ? "text-error-accent" : "text-text-muted-strong"
+              hasErrors
+                ? "text-error-accent"
+                : problemCount > 0
+                  ? "text-warning"
+                  : "text-text-muted-strong"
             )}
           >
             {problemCount === 0
