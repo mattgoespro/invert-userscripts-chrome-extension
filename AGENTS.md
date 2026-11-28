@@ -10,14 +10,15 @@ Work directly in the primary checkout on `main`. Use another branch or a linked 
 
 ## Architecture & Monorepo Structure
 
-The project follows a monorepo architecture with four distinct packages:
+The project follows a monorepo architecture with five distinct packages:
 
-| Package             | Purpose                                                           | Key Technologies                                                |
-| ------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------- |
-| `packages/renderer` | React-based UI for the Options page (IDE) and extension Popup     | TypeScript, React 19, React Redux, Redux Toolkit, Monaco Editor |
-| `packages/runtime`  | Background service workers and content scripts                    | TypeScript, Chrome Extensions API                               |
-| `packages/shared`   | Common types, storage wrappers, and message definitions           | TypeScript                                                      |
-| `packages/monaco`   | Monaco editor integration, Shiki tokenizer, and theme definitions | TypeScript, Monaco Editor, Shiki                                |
+| Package               | Purpose                                                                                 | Key Technologies                                                |
+| --------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `packages/renderer`   | React-based UI for the Options page (IDE) and extension Popup                           | TypeScript, React 19, React Redux, Redux Toolkit, Monaco Editor |
+| `packages/runtime`    | Background service workers and content scripts                                          | TypeScript, Chrome Extensions API                               |
+| `packages/shared`     | Common types, storage wrappers, and message definitions                                 | TypeScript                                                      |
+| `packages/monaco`     | Monaco editor integration, Shiki tokenizer, and theme definitions                       | TypeScript, Monaco Editor, Shiki                                |
+| `packages/agent-host` | Native Messaging host serving inline suggestions from the Claude, Codex and Cursor CLIs | Node (runs `.ts` directly via type stripping), no bundling      |
 
 ## Key Developer Workflows
 
@@ -32,6 +33,10 @@ The project follows a monorepo architecture with four distinct packages:
 | `npm run clean`  | Remove the `dist` directory and webpack cache       |
 
 Additional verification scripts are `pnpm test` (node:test), `pnpm check:manifest`, `pnpm e2e:headless`, and root/tools TypeScript checks. The repository uses `pnpm` as its package manager, even when examples show `npm run ...`, and `npm run clean` shells out to `rm -rf`.
+
+### Agent host
+
+`pnpm agent-host:install [--extension-id <id>]` registers `packages/agent-host/src/host.ts` with Chrome (HKCU registry key on Windows) using the Node that runs the installer; `pnpm agent-host:uninstall` removes it. The host imports shared code by relative `.ts` path, so only `import type` from shared modules that import other modules extensionless. Typecheck it with `tsc -p packages/agent-host/tsconfig.json`.
 
 ### Path Aliases
 
@@ -174,6 +179,6 @@ and the sass sandbox (`sass-sandbox.html`).
 
 ## Publication boundaries
 
-All source/module/settings/artifact mutations use the background protocol, including legacy-mode writer admission. Do not call Legacy storage mutators from renderer code. Active IndexedDB commits atomically persist revisions, receipts, sync outbox and pending CSS reconciliation. Draft checkpoints, UI layout, type caches and CSS session bookmarks remain local exceptions. Ordinary saves must not absorb unresolved sync heads; only explicit generation-checked resolution joins branches. Retain legacy decoders and recovery until the upgraded cohort is validated.
+All source/module/settings/artifact mutations use the background protocol, including legacy-mode writer admission. Do not call Legacy storage mutators from renderer code. Active IndexedDB commits atomically persist revisions, receipts, sync outbox and pending CSS reconciliation. Draft checkpoints, UI layout, type caches, CSS session bookmarks and coding agent API keys (`codingAgentApiKeys` in `chrome.storage.local`, never synced) remain local exceptions. Ordinary saves must not absorb unresolved sync heads; only explicit generation-checked resolution joins branches. Retain legacy decoders and recovery until the upgraded cohort is validated.
 
 Monaco model identity uses the immutable script ID; public import aliases remain `scripts/<module>/main|types`. Keep the build worker/Sass sandbox and avoid compiler dependencies in popup/background.

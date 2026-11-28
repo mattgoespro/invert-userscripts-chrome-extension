@@ -1,4 +1,9 @@
-export type SettingsSectionId = "appearance" | "editor" | "build" | "advanced";
+export type SettingsSectionId =
+  | "appearance"
+  | "editor"
+  | "agent"
+  | "build"
+  | "advanced";
 
 let pendingSection: SettingsSectionId | null = null;
 const listeners = new Set<() => void>();

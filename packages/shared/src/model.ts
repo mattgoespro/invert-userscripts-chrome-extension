@@ -1,3 +1,9 @@
+import type {
+  CodingAgentConnection,
+  CodingAgentModel,
+  CodingAgentProvider,
+  CodingAgentReasoning,
+} from "./coding-agent";
 import type { EditorThemeSetting } from "./editor-theme";
 import type { ModuleManifest } from "./modules/manifest";
 
@@ -68,6 +74,12 @@ export interface EditorSettings {
   autoFormat?: boolean;
   errorLens?: boolean;
   minifyCompiledOutput?: boolean;
+  /** Inline code suggestions from a coding agent. Off unless turned on. */
+  inlineSuggestions?: boolean;
+  codingAgentProvider?: CodingAgentProvider;
+  codingAgentModel?: CodingAgentModel;
+  codingAgentReasoning?: CodingAgentReasoning;
+  codingAgentConnection?: CodingAgentConnection;
 }
 
 export interface UserscriptCompileResult {

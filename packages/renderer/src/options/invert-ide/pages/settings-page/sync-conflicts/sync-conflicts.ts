@@ -100,6 +100,11 @@ const FIELD_LABELS: Record<string, string> = {
   autoFormat: "Format on save",
   errorLens: "Inline errors",
   minifyCompiledOutput: "Minify output",
+  inlineSuggestions: "Inline suggestions",
+  codingAgentProvider: "Coding agent provider",
+  codingAgentModel: "Coding agent model",
+  codingAgentReasoning: "Coding agent reasoning",
+  codingAgentConnection: "Coding agent connection",
 };
 
 function countLines(text: string): Map<string, number> {

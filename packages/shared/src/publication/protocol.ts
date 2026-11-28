@@ -1,5 +1,11 @@
 import type { PreparedMutation } from "./contracts";
 import type { EditorSettings, GlobalModules } from "../model";
+import {
+  isCodingAgentConnection,
+  isCodingAgentModel,
+  isCodingAgentProvider,
+  isCodingAgentReasoning,
+} from "../coding-agent";
 function record(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
@@ -72,9 +78,22 @@ export function isEditorSettings(value: unknown): value is EditorSettings {
     ["theme", "appTheme"].every(
       (key) => value[key] === undefined || typeof value[key] === "string"
     ) &&
-    ["autoFormat", "errorLens", "minifyCompiledOutput"].every(
+    [
+      "autoFormat",
+      "errorLens",
+      "minifyCompiledOutput",
+      "inlineSuggestions",
+    ].every(
       (key) => value[key] === undefined || typeof value[key] === "boolean"
-    )
+    ) &&
+    (value.codingAgentProvider === undefined ||
+      isCodingAgentProvider(value.codingAgentProvider)) &&
+    (value.codingAgentModel === undefined ||
+      isCodingAgentModel(value.codingAgentModel)) &&
+    (value.codingAgentReasoning === undefined ||
+      isCodingAgentReasoning(value.codingAgentReasoning)) &&
+    (value.codingAgentConnection === undefined ||
+      isCodingAgentConnection(value.codingAgentConnection))
   );
 }
 export function isPublicationCommand(

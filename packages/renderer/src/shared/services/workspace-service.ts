@@ -15,6 +15,7 @@ import {
 import { getScriptModulePath } from "@shared/model";
 import type { AppStore, RootState } from "../store/store";
 import { registerBespokeCodeActions } from "../utils/quick-fix-provider";
+import { registerInlineSuggestions } from "./inline-suggestions/inline-suggestions";
 import { projectWorkspace } from "./workspace-sync-plan";
 
 /**
@@ -63,6 +64,7 @@ export function startWorkspaceService(store: AppStore): () => void {
   );
   const stringCompletionDisposable = registerStringCompletion();
   const codeActionsDisposable = registerBespokeCodeActions();
+  const inlineSuggestionsDisposable = registerInlineSuggestions(store);
 
   let scheduled: ReturnType<typeof setTimeout> | null = null;
   let lastSignature = "";
@@ -229,6 +231,7 @@ export function startWorkspaceService(store: AppStore): () => void {
     completionDisposable.dispose();
     stringCompletionDisposable.dispose();
     codeActionsDisposable.dispose();
+    inlineSuggestionsDisposable.dispose();
     running = false;
   };
 }

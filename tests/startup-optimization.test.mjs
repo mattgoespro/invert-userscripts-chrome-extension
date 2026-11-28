@@ -195,6 +195,9 @@ test("workspace ignores unrelated dispatches, coalesces relevant changes and swi
     },
     "@shared/model": { getScriptModulePath: (script) => script.moduleName },
     "../utils/quick-fix-provider": { registerBespokeCodeActions: disposable },
+    "./inline-suggestions/inline-suggestions": {
+      registerInlineSuggestions: disposable,
+    },
     "./workspace-sync-plan": {
       projectWorkspace: (input) => {
         projections.push(input);

@@ -20,6 +20,7 @@ import {
 import * as monaco from "monaco-editor";
 import { useEffect, useRef } from "react";
 import { attachErrorLens } from "./error-lens";
+import { attachCursorTrigger } from "@/shared/services/inline-suggestions/inline-suggestions";
 
 /** Compiled previews are JavaScript; only source buffers can be formatted. */
 export type CodeEditorLanguage = FormatterLanguage | "javascript";
@@ -97,6 +98,7 @@ export function CodeEditor(props: CodeEditorProps) {
       fixedOverflowWidgets: true,
       fontSize: settings.fontSize,
       hideCursorInOverviewRuler: true,
+      inlineSuggest: { enabled: editable },
       lineNumbers: editable ? "on" : "off",
       matchBrackets: editable ? "always" : "never",
       minimap: { enabled: false },
@@ -156,6 +158,16 @@ export function CodeEditor(props: CodeEditorProps) {
       errorLensRef.current = null;
     };
   }, [editable, settings.errorLens]);
+
+  // Script buffers ask the coding agent after cursor moves as well as typing.
+  useEffect(() => {
+    const editor = editorInstanceRef.current;
+    if (!editor || !editable || !scriptId) {
+      return;
+    }
+    const trigger = attachCursorTrigger(editor);
+    return () => trigger.dispose();
+  }, [editable, scriptId]);
 
   useEffect(() => {
     onCodeModifiedRef.current = onCodeModified;

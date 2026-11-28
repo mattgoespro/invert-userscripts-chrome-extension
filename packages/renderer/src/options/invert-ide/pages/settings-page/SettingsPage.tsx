@@ -26,6 +26,7 @@ import { SettingsSection } from "./SettingsSection";
 import { StorageUsagePanel } from "./StorageUsagePanel";
 import { ThemePreview } from "./theme-preview/ThemePreview";
 import { DocumentStoragePanel } from "./DocumentStoragePanel";
+import { CodingAgentPanel } from "./CodingAgentPanel";
 import { NumberSettingInput } from "./NumberSettingInput";
 import {
   consumeSettingsSectionRequest,
@@ -36,6 +37,7 @@ import {
 const SETTINGS_SECTIONS: { id: SettingsSectionId; label: string }[] = [
   { id: "appearance", label: "Appearance" },
   { id: "editor", label: "Editing" },
+  { id: "agent", label: "Coding agent" },
   { id: "build", label: "Build output" },
   { id: "advanced", label: "Advanced" },
 ];
@@ -43,6 +45,7 @@ const SETTINGS_SECTIONS: { id: SettingsSectionId; label: string }[] = [
 const SECTION_ANCHORS: Record<SettingsSectionId, string> = {
   appearance: "settings-appearance",
   editor: "settings-editing",
+  agent: "settings-coding-agent",
   build: "settings-build",
   advanced: "advanced-settings",
 };
@@ -415,6 +418,14 @@ export function Settings() {
                 checked={settings.autoFormat}
                 onChange={handleAutoFormatChange}
               />
+            </SettingsSection>
+          </div>
+          <div id={SECTION_ANCHORS.agent}>
+            <SettingsSection
+              title="Coding agent"
+              description="Inline code suggestions in userscript editors. Press Tab to accept a suggestion."
+            >
+              <CodingAgentPanel />
             </SettingsSection>
           </div>
           <div id={SECTION_ANCHORS.build}>
