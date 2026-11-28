@@ -4,6 +4,7 @@ import {
   type AgentHostHelloResponse,
   type AgentHostRequest,
   type AgentHostResponse,
+  type AgentHostWarmRequest,
 } from "@shared/agent-host-protocol";
 import type { SuggestionFailure, SuggestionResult } from "./suggestion-result";
 
@@ -98,6 +99,25 @@ export async function helloAgentHost(): Promise<
   return response.type === "hello"
     ? response
     : { kind: "error", message: "The local agent host answered unexpectedly." };
+}
+
+/**
+ * Asks the host to start a provider's CLI now, so the first suggestion does
+ * not pay its start-up time (about 10 seconds for Codex). Fire and forget: a
+ * missing host surfaces on the first real request instead.
+ */
+export function warmAgentHost(
+  request: Omit<AgentHostWarmRequest, "type" | "id">
+): void {
+  try {
+    connect().postMessage({
+      type: "warm",
+      id: crypto.randomUUID(),
+      ...request,
+    } satisfies AgentHostRequest);
+  } catch (error) {
+    console.warn("Could not reach the local agent host:", error);
+  }
 }
 
 /** One suggestion from a provider's CLI. Aborting cancels it in the host. */

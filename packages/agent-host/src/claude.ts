@@ -9,6 +9,7 @@ import {
   type CliProvider,
   type CompletionJob,
   type CompletionOutcome,
+  type ProviderConfig,
 } from "./provider.ts";
 
 /** Running sessions kept ready, so a request never waits for CLI start-up. */
@@ -81,7 +82,7 @@ export function interpretClaudeEvent(
 export class ClaudeProvider implements CliProvider {
   private sessions: Session[] = [];
   private configKey = "";
-  private job: CompletionJob | null = null;
+  private config: ProviderConfig | null = null;
   private readonly executable: Executable;
   private readonly cwd: string;
 
@@ -90,13 +91,13 @@ export class ClaudeProvider implements CliProvider {
     this.cwd = cwd;
   }
 
+  warm(config: ProviderConfig): void {
+    this.configure(config);
+    this.fillPool();
+  }
+
   complete(id: string, job: CompletionJob): Promise<CompletionOutcome> {
-    const key = `${job.model}\u0000${job.reasoning}\u0000${job.system}`;
-    if (key !== this.configKey) {
-      this.dispose();
-      this.configKey = key;
-      this.job = job;
-    }
+    this.configure(job);
     this.fillPool();
     const session =
       this.sessions.find((candidate) => !candidate.busy) ??
@@ -163,9 +164,23 @@ export class ClaudeProvider implements CliProvider {
     }
   }
 
+  /** New settings replace every running session. */
+  private configure(config: ProviderConfig): void {
+    const key = `${config.model}\u0000${config.reasoning}\u0000${config.system}`;
+    if (key !== this.configKey) {
+      this.dispose();
+      this.configKey = key;
+      this.config = {
+        model: config.model,
+        reasoning: config.reasoning,
+        system: config.system,
+      };
+    }
+  }
+
   private fillPool(): void {
     while (
-      this.job &&
+      this.config &&
       this.sessions.filter((session) => !session.busy).length < WARM_SESSIONS &&
       this.sessions.length < MAX_SESSIONS
     ) {
@@ -174,7 +189,7 @@ export class ClaudeProvider implements CliProvider {
   }
 
   private spawnSession(): Session {
-    const job = this.job as CompletionJob;
+    const job = this.config as ProviderConfig;
     const child = spawn(
       this.executable.command,
       [

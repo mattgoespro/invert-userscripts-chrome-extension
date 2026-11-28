@@ -13,6 +13,7 @@ import {
   type CliProvider,
   type CompletionJob,
   type CompletionOutcome,
+  type ProviderConfig,
 } from "./provider.ts";
 
 /**
@@ -124,6 +125,15 @@ export class CursorProvider implements CliProvider {
       }
       current.process.stdin.end(`${job.system}\n\n${job.prompt}`);
     });
+  }
+
+  warm(config: ProviderConfig): void {
+    const modelId = cursorModelId(config.model, config.reasoning);
+    if (this.spare?.modelId === modelId && !this.spare.exited) {
+      return;
+    }
+    this.spare?.process.kill();
+    this.spare = this.spawnWaiting(modelId);
   }
 
   cancel(id: string): void {

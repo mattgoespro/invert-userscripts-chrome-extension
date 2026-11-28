@@ -31,6 +31,16 @@ export interface AgentHostCompleteRequest {
   prompt: string;
 }
 
+/** Start a provider's CLI ahead of the first suggestion. No response. */
+export interface AgentHostWarmRequest {
+  type: "warm";
+  id: string;
+  provider: CodingAgentProvider;
+  model: CodingAgentModel;
+  reasoning: CodingAgentReasoning;
+  system: string;
+}
+
 export interface AgentHostCancelRequest {
   type: "cancel";
   id: string;
@@ -39,6 +49,7 @@ export interface AgentHostCancelRequest {
 export type AgentHostRequest =
   | AgentHostHelloRequest
   | AgentHostCompleteRequest
+  | AgentHostWarmRequest
   | AgentHostCancelRequest;
 
 export interface AgentHostProviderStatus {

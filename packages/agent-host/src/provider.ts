@@ -4,10 +4,14 @@ import type {
   CodingAgentReasoning,
 } from "../../shared/src/coding-agent.ts";
 
-export interface CompletionJob {
+/** What a provider's processes are started with; shared by every request. */
+export interface ProviderConfig {
   model: CodingAgentModel;
   reasoning: CodingAgentReasoning;
   system: string;
+}
+
+export interface CompletionJob extends ProviderConfig {
   prompt: string;
 }
 
@@ -23,6 +27,11 @@ export type CompletionOutcome =
 /** One provider's CLI, kept warm between requests where the CLI allows it. */
 export interface CliProvider {
   complete(id: string, job: CompletionJob): Promise<CompletionOutcome>;
+  /**
+   * Starts processes for `config` ahead of the first request, so that request
+   * does not pay the CLI's start-up time.
+   */
+  warm(config: ProviderConfig): void;
   /** Stops a request; its promise is left unresolved and its answer dropped. */
   cancel(id: string): void;
   dispose(): void;

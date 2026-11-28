@@ -35,12 +35,27 @@ export function parseHostRequest(value: unknown): AgentHostRequest | null {
     return { type: value.type, id: value.id };
   }
   if (
-    value.type !== "complete" ||
     !isCodingAgentProvider(value.provider) ||
     !isCodingAgentModel(value.model) ||
     !isCodingAgentReasoning(value.reasoning) ||
     !providerSupportsModel(value.provider, value.model) ||
     typeof value.system !== "string" ||
+    value.system.length > MAX_PROMPT_CHARS
+  ) {
+    return null;
+  }
+  if (value.type === "warm") {
+    return {
+      type: "warm",
+      id: value.id,
+      provider: value.provider,
+      model: value.model,
+      reasoning: value.reasoning,
+      system: value.system,
+    };
+  }
+  if (
+    value.type !== "complete" ||
     typeof value.prompt !== "string" ||
     value.system.length + value.prompt.length > MAX_PROMPT_CHARS
   ) {

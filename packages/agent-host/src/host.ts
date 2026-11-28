@@ -127,6 +127,15 @@ function handle(raw: unknown): void {
     return;
   }
 
+  if (request.type === "warm") {
+    providerFor(request.provider)?.warm({
+      model: request.model,
+      reasoning: request.reasoning,
+      system: request.system,
+    });
+    return;
+  }
+
   const provider = providerFor(request.provider);
   if (!provider) {
     send({

@@ -9,6 +9,7 @@ import {
   type CliProvider,
   type CompletionJob,
   type CompletionOutcome,
+  type ProviderConfig,
 } from "./provider.ts";
 
 interface RpcResponse {
@@ -71,6 +72,22 @@ export class CodexProvider implements CliProvider {
     });
   }
 
+  /**
+   * Starts the app server and one throwaway thread: the first thread in a new
+   * process takes about five seconds, later ones a fraction of a second.
+   * Does nothing once the app server is running.
+   */
+  warm(config: ProviderConfig): void {
+    if (this.ready) {
+      return;
+    }
+    this.start()
+      .then(() => this.request("thread/start", this.threadParams(config)))
+      .catch((error: unknown) => {
+        console.error("agent-host: Codex warm-up failed:", error);
+      });
+  }
+
   cancel(id: string): void {
     const turn = this.turns.get(id);
     if (turn && !turn.settled) {
@@ -101,14 +118,7 @@ export class CodexProvider implements CliProvider {
   ): Promise<void> {
     try {
       await this.start();
-      const thread = await this.request("thread/start", {
-        model: job.model,
-        cwd: this.cwd,
-        sandbox: "read-only",
-        approvalPolicy: "never",
-        ephemeral: true,
-        baseInstructions: job.system,
-      });
+      const thread = await this.request("thread/start", this.threadParams(job));
       const threadId = (thread.thread as { id?: string } | undefined)?.id;
       if (!threadId) {
         throw new Error("Codex did not start a thread.");
@@ -134,6 +144,17 @@ export class CodexProvider implements CliProvider {
         message,
       });
     }
+  }
+
+  private threadParams(config: ProviderConfig): Record<string, unknown> {
+    return {
+      model: config.model,
+      cwd: this.cwd,
+      sandbox: "read-only",
+      approvalPolicy: "never",
+      ephemeral: true,
+      baseInstructions: config.system,
+    };
   }
 
   private start(): Promise<void> {

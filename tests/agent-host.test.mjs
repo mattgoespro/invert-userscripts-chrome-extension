@@ -130,3 +130,10 @@ test("interpretClaudeEvent reads text deltas, message stop and results", () => {
   );
   assert.equal(interpretClaudeEvent({ type: "system", subtype: "init" }), null);
 });
+
+test("parseHostRequest accepts warm requests and validates them like completions", () => {
+  const { prompt: _prompt, ...warm } = { ...complete, type: "warm" };
+  assert.deepEqual(parseHostRequest(warm), warm);
+  assert.equal(parseHostRequest({ ...warm, provider: "codex" }), null);
+  assert.equal(parseHostRequest({ ...warm, system: "x".repeat(40_000) }), null);
+});
