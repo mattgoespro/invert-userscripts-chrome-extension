@@ -80,8 +80,9 @@ async function recordPublicationEffect(
     };
   }
   if (durable) {
+    const { failures: _failures, ...receipt } = result;
     await documentRepository.update((state) => {
-      state.effects[id] = { status: "completed", result };
+      state.effects[id] = { status: "completed", result: receipt };
       return { state, value: undefined };
     });
   }

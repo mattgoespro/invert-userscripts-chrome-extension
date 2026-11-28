@@ -6,6 +6,7 @@ import {
   hashUserscriptCompileSources,
   isCompiledArtifactFresh,
   isCompiledCodeBuildCurrent,
+  isCompiledJavascriptReady,
   isUserscriptCompileSnapshotStale,
 } from "../packages/renderer/src/sandbox/compiled-build-metadata.ts";
 
@@ -134,6 +135,38 @@ test("isUserscriptCompileSnapshotStale detects deleted or source-changed scripts
       ...snapshot,
       code: { source: { typescript: "const x = 2;", scss: "" } },
     }),
+    true
+  );
+});
+
+test("isCompiledJavascriptReady rejects an empty payload for TypeScript source", () => {
+  const script = {
+    id: "a",
+    shared: false,
+    moduleName: "a",
+    code: { source: { typescript: "const x = 1;", scss: "" } },
+  };
+  const sourceHash = hashUserscriptCompileSources(script);
+  const seeded = {
+    javascript: "",
+    css: "",
+    build: {
+      version: 1,
+      minifyCompiledOutput: false,
+      sourceHash,
+    },
+  };
+
+  assert.equal(isCompiledJavascriptReady(script, seeded), false);
+  assert.equal(
+    isCompiledJavascriptReady(
+      { ...script, code: { source: { typescript: "   ", scss: "" } } },
+      seeded
+    ),
+    true
+  );
+  assert.equal(
+    isCompiledJavascriptReady(script, { ...seeded, javascript: "var x = 1;" }),
     true
   );
 });

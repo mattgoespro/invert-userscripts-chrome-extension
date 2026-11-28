@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { ChevronRight, X } from "lucide-react";
 import { cva } from "class-variance-authority";
 import clsx from "clsx";
 import type { ToastItem, ToastVariant } from "./model";
@@ -11,7 +11,7 @@ type ToastProps = {
 };
 
 const toastVariants = cva(
-  "relative flex flex-col min-w-70 max-w-90 border rounded-default bg-surface-raised shadow-(--toast-shadow) overflow-hidden pointer-events-auto",
+  "relative flex flex-col w-90 max-w-[calc(100vw-2*var(--spacing-xl)-2px)] shrink-0 border rounded-default bg-surface-raised shadow-(--toast-shadow) overflow-hidden pointer-events-auto",
   {
     variants: {
       variant: {
@@ -50,6 +50,8 @@ const variantLabelColor: Record<ToastVariant, string> = {
 };
 
 export function Toast({ toast, onDismiss }: ToastProps) {
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
   const [dismissing, setDismissing] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(null);
 
@@ -100,6 +102,25 @@ export function Toast({ toast, onDismiss }: ToastProps) {
           <span className="text-base leading-normal wrap-break-word text-toast-fg">
             {toast.message}
           </span>
+          {toast.details.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              onClick={() => setExpanded((current) => !current)}
+              className="inline-flex cursor-pointer items-center gap-1 self-start rounded-default py-0.5 text-xs font-medium text-text-muted transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <ChevronRight
+                size={12}
+                aria-hidden
+                className={clsx(
+                  "transition-transform duration-150",
+                  expanded && "rotate-90"
+                )}
+              />
+              {expanded ? "Hide details" : "Show details"}
+            </button>
+          )}
         </div>
 
         {toast.dismissible && (
@@ -112,6 +133,30 @@ export function Toast({ toast, onDismiss }: ToastProps) {
           />
         )}
       </div>
+
+      {toast.details.length > 0 && (
+        <ul
+          id={detailsId}
+          hidden={!expanded}
+          className="scrollbar-thin max-h-60 divide-y divide-border-subtle overflow-y-auto border-t border-border-subtle pr-md pl-[calc(var(--spacing-md)+3px)] select-text"
+        >
+          {toast.details.map((detail, index) => (
+            <li key={index} className="flex flex-col gap-1 py-sm text-xs">
+              {detail.context && (
+                <span className="font-semibold wrap-anywhere text-foreground">
+                  {detail.context}
+                </span>
+              )}
+              <span className="wrap-anywhere text-text-muted">
+                {detail.reason}
+              </span>
+              {detail.hint && (
+                <span className="text-foreground">{detail.hint}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {toast.duration > 0 && (
         <div className="h-0.5 bg-transparent">

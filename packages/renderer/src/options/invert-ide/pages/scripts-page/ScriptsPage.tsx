@@ -1,5 +1,6 @@
 import { IconButton } from "@/shared/components/icon-button/IconButton";
 import { ResizeHandle } from "@/shared/components/resize-handle/ResizeHandle";
+import { describeError } from "@/shared/utils/error-details";
 import { useToast } from "@/shared/components/toast/ToastProvider";
 import { PageHeader } from "@/shared/components/page-header/PageHeader";
 import { Typography } from "@/shared/components/typography/Typography";
@@ -43,10 +44,6 @@ const SCRIPT_LIST_FILTERS: { value: ScriptListFilter; label: string }[] = [
   { value: "problems", label: "Problems" },
   { value: "off", label: "Off" },
 ];
-
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Unknown error";
-}
 
 export function ScriptsPage() {
   const dispatch = useAppDispatch();
@@ -120,7 +117,8 @@ export function ScriptsPage() {
     } catch (error) {
       toast({
         variant: "error",
-        message: `Failed to create script: ${getErrorMessage(error)}`,
+        message: "Failed to create the script.",
+        details: describeError(error),
       });
     }
   };
@@ -147,7 +145,8 @@ export function ScriptsPage() {
     } catch (error) {
       toast({
         variant: "error",
-        message: `Failed to export userscripts: ${getErrorMessage(error)}`,
+        message: "Failed to export userscripts.",
+        details: describeError(error),
       });
     }
   }, [scripts, toast]);
@@ -170,11 +169,10 @@ export function ScriptsPage() {
               : `Imported ${total} userscript${total === 1 ? "" : "s"}${replaced > 0 ? ` (${replaced} replaced)` : ""}.`,
         });
       } catch (error) {
-        const message = `Failed to import userscripts: ${getErrorMessage(error)}`;
-
         toast({
           variant: "error",
-          message,
+          message: "Failed to import userscripts.",
+          details: describeError(error),
         });
 
         throw error;
@@ -216,8 +214,8 @@ export function ScriptsPage() {
           maxSize="30%"
           className="min-h-0"
         >
-          <div className="flex h-full min-h-0 flex-col bg-surface-raised">
-            <div className="flex flex-col gap-sm border-b border-border px-md pt-(--page-padding) pb-md">
+          <div className="flex h-full min-h-0 flex-col bg-surface-sunken">
+            <div className="flex flex-col gap-sm px-md pt-(--page-padding) pb-md">
               <PageHeader
                 title="Scripts"
                 actions={
@@ -240,7 +238,7 @@ export function ScriptsPage() {
                   </div>
                 }
               />
-              <label className="flex h-(--input-height) items-center gap-2 rounded-default border border-border bg-surface-input px-2.5 text-text-muted-faint focus-within:border-accent-border focus-within:shadow-[0_0_0_3px_var(--accent-subtle)]">
+              <label className="flex h-(--input-height) items-center gap-2 rounded-default border border-transparent bg-surface-input px-2.5 text-text-muted-faint focus-within:border-accent-border focus-within:shadow-[0_0_0_3px_var(--accent-subtle)]">
                 <SearchIcon size={14} aria-hidden className="shrink-0" />
                 <input
                   type="search"
@@ -266,7 +264,7 @@ export function ScriptsPage() {
                       className={clsx(
                         "h-6 rounded-default border px-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent",
                         filter === value
-                          ? "border-selected bg-selected text-foreground"
+                          ? "border-(--selected-border) bg-selected text-foreground"
                           : "border-border text-text-muted hover:text-foreground"
                       )}
                     >

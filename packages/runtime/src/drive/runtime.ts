@@ -1,8 +1,4 @@
-import {
-  isDriveLayout,
-  resolveDrivePreference,
-  setDriveLayout,
-} from "@shared/storage/drive-sync";
+import { isDriveLayout, setDriveLayout } from "@shared/storage/drive-sync";
 import type { RepositoryRequest } from "@shared/publication/client";
 import type { DriveRepository, DriveSyncService } from "./service";
 
@@ -20,13 +16,17 @@ export function installDriveRuntime(value: NonNullable<typeof runtime>): void {
 export function scheduleDriveSync(): void {
   runtime?.service.schedule();
 }
+/** Tells open pages that Drive-owned settings or layout changed. */
+export function notifyDriveRestored(): void {
+  runtime?.notify();
+}
 export async function handleDriveRequest(
   request: RepositoryRequest
 ): Promise<unknown> {
   if (!runtime) {
     throw new Error("Drive sync is not available in this context.");
   }
-  const { service, repository, prepare, notify } = runtime;
+  const { service, repository, prepare } = runtime;
   switch (request.type) {
     case "publication.drive.status":
       return service.status();
@@ -58,26 +58,6 @@ export async function handleDriveRequest(
       }
       return { status: "saved" };
     }
-    case "publication.drive.resolve":
-      if (
-        !["settings", "modules", "layout"].includes(request.kind) ||
-        typeof request.revision !== "string" ||
-        !Number.isSafeInteger(request.generation)
-      ) {
-        throw new Error("Invalid Drive conflict resolution.");
-      }
-      await repository.update((state) => {
-        resolveDrivePreference(
-          state,
-          request.kind,
-          request.revision,
-          request.generation
-        );
-        return { state, value: undefined };
-      });
-      notify();
-      service.schedule();
-      return { status: "resolved" };
     default:
       throw new Error("Invalid Drive command.");
   }

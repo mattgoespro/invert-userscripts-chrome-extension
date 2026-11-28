@@ -58,6 +58,20 @@ export function recordDocumentStep(
   });
 }
 
+/** Drops one step so a skipped document can be tried again. */
+export function forgetDocumentStep(
+  documentId: string,
+  step: string
+): Promise<void> {
+  return mutateLedger((ledger) => {
+    const entry = ledger[documentId];
+    if (!entry) {
+      return;
+    }
+    entry.steps = entry.steps.filter((item) => item !== step);
+  });
+}
+
 export function forgetTabDocuments(tabId: number): Promise<void> {
   return mutateLedger((ledger) => {
     for (const id of Object.keys(ledger)) {

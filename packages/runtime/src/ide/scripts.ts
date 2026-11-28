@@ -1,6 +1,7 @@
 import { isMissingTabError } from "./badge";
 import { executeUserScript } from "./user-scripts-executor";
 import { resolveModuleGraph, affectedConsumers } from "@shared/modules/graph";
+import type { ApplyFailure } from "@shared/messages";
 import type { ModuleManifest } from "@shared/modules/manifest";
 import {
   isCompiledArtifactFresh,
@@ -27,6 +28,7 @@ import {
   setCssBookmark,
 } from "./css-bookmarks";
 import {
+  forgetDocumentStep,
   forgetTabDocuments,
   hasDocumentStep,
   recordDocumentStep,
@@ -42,10 +44,23 @@ interface PinnedDocument {
 }
 async function pinDocument(
   tabId: number,
-  url?: string
+  url?: string,
+  scripts?: Userscript[]
 ): Promise<PinnedDocument> {
   const frame = await chrome.webNavigation.getFrame({ tabId, frameId: 0 });
-  if (!frame?.documentId || (url && frame.url !== url)) {
+  if (!frame?.documentId) {
+    throw new Error("The target document changed before injection.");
+  }
+  // History updates rewrite the frame URL without creating a document.
+  // Patterns still have to match that URL; an exact string compare aborts
+  // YouTube when only the query string moved.
+  if (
+    url &&
+    frame.url !== url &&
+    !scripts?.every((script) =>
+      matchesUrlPattern(frame.url, script.urlPatterns)
+    )
+  ) {
     throw new Error("The target document changed before injection.");
   }
   return {
@@ -53,6 +68,16 @@ async function pinDocument(
     url: frame.url,
     epoch: tabEpochs.get(tabId) ?? 0,
   };
+}
+
+function hasEmptyCompiledPayload(
+  script: Userscript | undefined,
+  entry: { javascript?: string; css?: string } | undefined
+): boolean {
+  if (!script?.code.source.typescript.trim()) {
+    return false;
+  }
+  return !(entry?.javascript ?? "").trim() && !(entry?.css ?? "").trim();
 }
 /** Libraries and shared modules are singletons within one document. */
 async function oncePerDocument(
@@ -81,6 +106,9 @@ async function digestCode(code: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0")
   ).join("");
+}
+function errorReason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 function isUnreachableTabError(error: unknown): boolean {
   return (
@@ -148,6 +176,7 @@ async function executeInlineMainWorldScript(
 export type InjectResolvedResult = {
   injectedCount: number;
   failedCount: number;
+  failures: Omit<ApplyFailure, "page">[];
 };
 
 /**
@@ -163,7 +192,7 @@ async function injectResolvedScripts(
   pinned?: PinnedDocument
 ): Promise<InjectResolvedResult> {
   if (!scripts.length) {
-    return { injectedCount: 0, failedCount: 0 };
+    return { injectedCount: 0, failedCount: 0, failures: [] };
   }
   pinned ??= await pinDocument(tabId);
   const document = pinned;
@@ -190,8 +219,10 @@ async function injectResolvedScripts(
   const failed = new Set<string>();
   let injectedCount = 0;
   let failedCount = 0;
+  const failures: InjectResolvedResult["failures"] = [];
   const run = async (
     label: string,
+    step: string,
     operation: () => Promise<void>
   ): Promise<boolean> => {
     if (failed.has(label)) {
@@ -206,6 +237,7 @@ async function injectResolvedScripts(
       return true;
     } catch (error) {
       failed.add(label);
+      failures.push({ step, reason: errorReason(error) });
       console.error("Injection failed:", label, error);
       return false;
     }
@@ -221,7 +253,7 @@ async function injectResolvedScripts(
             scriptsMap[id],
             compiled[id],
             minifyCompiledOutput
-          )
+          ) || hasEmptyCompiledPayload(scriptsMap[id], compiled[id])
       )
     ) {
       console.warn(
@@ -266,7 +298,7 @@ async function injectResolvedScripts(
     let ready = true;
     for (const moduleId of collectEnabledCdnModuleIds(sources, modules ?? {})) {
       if (
-        !(await run("cdn:" + moduleId, async () => {
+        !(await run("cdn:" + moduleId, modules![moduleId].name, async () => {
           await assertCurrent();
           await oncePerDocument(
             tabId,
@@ -290,7 +322,7 @@ async function injectResolvedScripts(
       if (!ready) {
         break;
       }
-      ready = await run("shared:" + id, async () => {
+      ready = await run("shared:" + id, scriptsMap[id].name, async () => {
         await assertCurrent();
         const shared = hydrateUserscriptWithCompiled(
           scriptsMap[id],
@@ -321,14 +353,14 @@ async function injectResolvedScripts(
     }
     const hydrated = hydrateUserscriptWithCompiled(script, compiled[script.id]);
     if (
-      await run("script:" + script.id, async () => {
+      await run("script:" + script.id, script.name, async () => {
         await assertCurrent();
         await injectScript(
           tabId,
           hydrated,
           injectImmediately,
           document.documentId,
-          compiled[script.id]?.manifest?.awaitCompletion
+          manifests[script.id]
         );
       })
     ) {
@@ -337,7 +369,7 @@ async function injectResolvedScripts(
       failedCount++;
     }
     if (
-      !(await run("css:" + script.id, async () => {
+      !(await run("css:" + script.id, script.name + " styles", async () => {
         await assertCurrent();
         await injectStylesheet(
           tabId,
@@ -350,7 +382,7 @@ async function injectResolvedScripts(
       failedCount++;
     }
   }
-  return { injectedCount, failedCount };
+  return { injectedCount, failedCount, failures };
 }
 
 export async function injectMatchingScripts(
@@ -372,7 +404,7 @@ export async function injectMatchingScripts(
     if (matchingScripts.length === 0) {
       return;
     }
-    const pinned = await pinDocument(tabId, url);
+    const pinned = await pinDocument(tabId, url, matchingScripts);
 
     // This record lives as long as the document, so it stays out of the
     // aggregate. Same-document events (SPA routes, bfcache) must not rerun,
@@ -397,7 +429,9 @@ export async function injectMatchingScripts(
       )
     );
 
-    if (injected.failedCount > 0) {
+    if (injected.injectedCount === 0 && injected.failedCount === 0) {
+      await forgetDocumentStep(pinned.documentId, "navigation:" + timing);
+    } else if (injected.failedCount > 0) {
       console.error(
         `Finished injecting into tab ${tabId} with failed step(s).`
       );
@@ -416,6 +450,7 @@ export async function applyScriptsToMatchingTabs(scriptIds: string[]): Promise<{
   appliedTabCount: number;
   success: boolean;
   staleSkipCount: number;
+  failures?: ApplyFailure[];
 }> {
   const injectionState = await loadRuntimeInjectionState(true);
   const { scriptsMap } = injectionState;
@@ -445,11 +480,14 @@ export async function applyScriptsToMatchingTabs(scriptIds: string[]): Promise<{
   let appliedTabCount = 0;
   let failedTabCount = 0;
   let staleSkipCount = 0;
+  const failures: ApplyFailure[] = [];
 
   for (const tab of tabs) {
-    if (!tab.id || !tab.url || !isInjectablePage(tab.url)) {
+    // A discarded tab has no document; its next load starts from saved state.
+    if (!tab.id || !tab.url || !isInjectablePage(tab.url) || tab.discarded) {
       continue;
     }
+    const page = new URL(tab.url).host || tab.url;
 
     const matchingForTab = affectedScripts.filter((script) =>
       matchesUrlPattern(tab.url!, script.urlPatterns)
@@ -467,7 +505,7 @@ export async function applyScriptsToMatchingTabs(scriptIds: string[]): Promise<{
         (script) => script.runAt === "afterPageLoad"
       );
 
-      const pinned = await pinDocument(tab.id, tab.url);
+      const pinned = await pinDocument(tab.id, tab.url, matchingForTab);
       const [beforeResult, afterResult] = await inTab(tab.id, async () => {
         const beforeResult = await injectResolvedScripts(
           tab.id,
@@ -489,6 +527,12 @@ export async function applyScriptsToMatchingTabs(scriptIds: string[]): Promise<{
       const injectedCount =
         beforeResult.injectedCount + afterResult.injectedCount;
       const failedCount = beforeResult.failedCount + afterResult.failedCount;
+      for (const failure of [
+        ...beforeResult.failures,
+        ...afterResult.failures,
+      ]) {
+        failures.push({ page, ...failure });
+      }
 
       if (failedCount > 0) {
         failedTabCount += 1;
@@ -501,6 +545,7 @@ export async function applyScriptsToMatchingTabs(scriptIds: string[]): Promise<{
       }
     } catch (error) {
       failedTabCount += 1;
+      failures.push({ page, reason: errorReason(error) });
       console.error(`Error applying scripts to tab ${tab.id}:`, error);
     }
   }
@@ -509,6 +554,7 @@ export async function applyScriptsToMatchingTabs(scriptIds: string[]): Promise<{
     appliedTabCount,
     success: failedTabCount === 0,
     staleSkipCount,
+    ...(failures.length ? { failures } : {}),
   };
 }
 
@@ -548,7 +594,7 @@ export async function removeScriptFromMatchingTabs(
         if (!(await getCssBookmark(tab.id!, scriptId))) {
           return;
         }
-        const pinned = await pinDocument(tab.id!, tab.url);
+        const pinned = await pinDocument(tab.id!, tab.url, [script]);
         if (
           await removeInjectedStylesheet(tab.id!, scriptId, pinned.documentId)
         ) {
@@ -598,7 +644,7 @@ export async function injectScript(
   script: Userscript,
   injectImmediately = false,
   documentId?: string,
-  awaitCompletion = false
+  manifest?: ModuleManifest
 ): Promise<void> {
   const jsCode = script.code?.compiled?.javascript ?? "";
 
@@ -606,9 +652,18 @@ export async function injectScript(
     return;
   }
 
+  const awaitCompletion = manifest?.awaitCompletion ?? false;
+  // Async output already has its own scope. Synchronous workspace imports
+  // lower to const bindings that would otherwise redeclare page globals or
+  // bindings from an earlier injection.
+  const scopeImports =
+    !awaitCompletion &&
+    manifest?.imports.some((edge) => edge.runtime && edge.target === "main");
+  const code = scopeImports ? `(() => {\n${jsCode}\n})();` : jsCode;
+
   await executeInlineMainWorldScript(
     tabId,
-    jsCode,
+    code,
     injectImmediately,
     documentId,
     awaitCompletion
@@ -767,7 +822,7 @@ export async function reconcileStylesForScripts(ids: string[]): Promise<void> {
           if (!desired && !(await getCssBookmark(tab.id!, id))) {
             continue;
           }
-          const pinned = await pinDocument(tab.id!, tab.url);
+          const pinned = await pinDocument(tab.id!, tab.url, [source]);
           if (desired) {
             await injectStylesheet(
               tab.id!,

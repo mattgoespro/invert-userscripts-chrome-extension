@@ -1,5 +1,6 @@
 import * as monaco from "monaco-editor";
 import { getTypeScriptWorkerAccessor } from "@packages/monaco";
+import { GLOBAL_DECLARATION_WARNING_CODE } from "./global-declaration-warnings";
 
 /**
  * Bespoke code actions that complement the TypeScript language service.
@@ -21,6 +22,24 @@ export function registerBespokeCodeActions(): monaco.IDisposable {
       const actions: monaco.languages.CodeAction[] = [];
 
       for (const marker of context.markers) {
+        if (marker.code === GLOBAL_DECLARATION_WARNING_CODE) {
+          actions.push({
+            title: "Remove global declaration",
+            kind: "quickfix",
+            diagnostics: [marker],
+            edit: {
+              edits: [
+                {
+                  resource: model.uri,
+                  textEdit: { range: marker, text: "" },
+                  versionId: model.getVersionId(),
+                },
+              ],
+            },
+          });
+          continue;
+        }
+
         // Wrap in try-catch for async/Promise-related errors.
         if (
           marker.severity === monaco.MarkerSeverity.Error &&

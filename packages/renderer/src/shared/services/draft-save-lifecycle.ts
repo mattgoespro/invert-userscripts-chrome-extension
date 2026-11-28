@@ -1,5 +1,5 @@
 import type * as monaco from "monaco-editor";
-import type { ApplyScriptsResponse } from "@shared/messages";
+import type { ApplyFailure, ApplyScriptsResponse } from "@shared/messages";
 import type { CompiledCodeEntry, Userscript, Userscripts } from "@shared/model";
 import type { ChromeSyncStorage, CompiledCodeStorage } from "@shared/storage";
 import { publishDraft } from "./userscript-publication";
@@ -42,6 +42,8 @@ export interface DraftSaveResult {
   appliedTabCount: number;
   applySuccess: boolean;
   staleSkipCount: number;
+  applyMessage?: string;
+  applyFailures?: ApplyFailure[];
 }
 
 export interface DraftSaveContext {

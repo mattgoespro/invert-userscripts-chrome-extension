@@ -52,7 +52,8 @@ export function matchScriptsSpecifierPrefix(
  */
 export function getModuleSpecifierSuggestions(
   typedPath: string,
-  modules: SharedModuleSpecifierInfo[]
+  modules: SharedModuleSpecifierInfo[],
+  entries: readonly ("main" | "types")[] = ["main", "types"]
 ): ModuleSpecifierSuggestion[] {
   const segmentEnd = typedPath.indexOf("/");
 
@@ -64,7 +65,7 @@ export function getModuleSpecifierSuggestions(
       return [];
     }
 
-    return (["main", "types"] as const).map((entry) => ({
+    return entries.map((entry) => ({
       kind: "entry" as const,
       moduleName,
       entry,
@@ -75,7 +76,7 @@ export function getModuleSpecifierSuggestions(
   }
 
   return modules.flatMap((info) =>
-    (["main", "types"] as const).map((entry) => ({
+    entries.map((entry) => ({
       kind: "module-entry" as const,
       moduleName: info.moduleName,
       entry,

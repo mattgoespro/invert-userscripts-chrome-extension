@@ -597,6 +597,19 @@ describe("derived result acceptance", () => {
     );
   });
 
+  it("rebuilds a source-hashed artifact whose JavaScript is still empty", async () => {
+    const h = harness();
+    h.artifacts[h.id] = compileMetadata.buildCompiledCodeEntry("", "", {
+      ...h.options,
+      sourceHash: compileMetadata.hashUserscriptCompileSources(h.scripts[0]),
+    });
+    const rebuilt = await h.store
+      .dispatch(h.thunks.rebuildCompiledUserscripts({ scope: "stale" }))
+      .unwrap();
+    assert.deepEqual(Array.from(rebuilt, (script) => script.id), [h.id]);
+    assert.match(h.artifacts[h.id].javascript, /export \{\}/);
+  });
+
   it("retries bulk cache discovery when a save publishes during its storage read", async () => {
     const h = harness(),
       entered = deferred(),

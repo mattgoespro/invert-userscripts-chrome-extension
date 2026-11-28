@@ -1,3 +1,5 @@
+// @export-flags deepJS atStartJS
+
 import {
   LevelsPriority,
   LogLevel,

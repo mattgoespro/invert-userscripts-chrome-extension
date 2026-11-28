@@ -1,3 +1,5 @@
+// @export-flags deepJS isoJS
+
 import { isTopLevelFrame } from "./dom-frame-detection";
 import { createLogger } from "./logger";
 import {

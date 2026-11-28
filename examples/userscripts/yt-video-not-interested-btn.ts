@@ -4,9 +4,8 @@
  *
  * Buttons are automatically inserted as new videos are lazily loaded during scrolling.
  */
-/**
- * Configuration for selectors provided in the prompt.
- */
+
+// Configuration for selectors provided in the prompt.
 const SELECTORS = {
   container:
     "yt-lockup-metadata-view-model > div.ytLockupMetadataViewModelTextContainer > div > yt-content-metadata-view-model > div",

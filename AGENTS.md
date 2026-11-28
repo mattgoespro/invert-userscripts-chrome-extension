@@ -45,18 +45,7 @@ Treat `webpack.config.ts` as a coupled extension build manifest. Entry points, c
 
 ## Chrome Extension Configuration
 
-### Manifest V3 (`public/manifest.json`)
-
-| Setting          | Value / Details                                                               |
-| ---------------- | ----------------------------------------------------------------------------- |
-| Permissions      | `storage`, `activeTab`, `scripting`, `webNavigation`, `userScripts`, `alarms` |
-| Host Permissions | `<all_urls>`                                                                  |
-| Background       | Service worker: `background.js`                                               |
-| Action           | Popup: `popup.html`                                                           |
-| Options          | `options.html` (opens in new tab)                                             |
-| Sandbox          | `sass-sandbox.html` (for WASM SCSS compilation)                               |
-| CSP (pages)      | Allows `wasm-unsafe-eval` for TS/SCSS compilation                             |
-| CSP (sandbox)    | Allows `unsafe-eval` for dart-sass                                            |
+Read `public/manifest.json` for permissions, entry pages and CSP. Page CSP allows `wasm-unsafe-eval` for TS/SCSS compilation; the `sass-sandbox.html` sandbox allows `unsafe-eval` for dart-sass.
 
 ## Code Quality & Linting
 

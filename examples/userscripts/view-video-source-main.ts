@@ -1,3 +1,6 @@
+// @export-flags isoJS
+// @export-libraries webfontloader
+
 import { getButtonMetadata, useButton } from "./button";
 import { containsEmbeddedFrame, isTopLevelFrame } from "./dom-frame-detection";
 import {

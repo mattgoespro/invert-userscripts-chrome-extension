@@ -109,7 +109,11 @@ test("remote alias collisions stay recoverable without entering the authoritativ
   const h = harness(buildUserscriptFixture({ id: "a", moduleName: "same" }));
   globalThis.chrome = h.chrome;
   try {
-    const remote = buildUserscriptFixture({ id: "b", moduleName: "same" });
+    const remote = buildUserscriptFixture({
+      id: "b",
+      moduleName: "same",
+      code: { source: { typescript: "export const different = true;" } },
+    });
     const encoded = await encodeSyncRevision(
       { revision: "remote-b", script: remote },
       []
@@ -120,6 +124,27 @@ test("remote alias collisions stay recoverable without entering the authoritativ
     await ingestVerifiedSync(h.repository);
     assert.deepEqual(Object.keys(h.state.documents), ["a"]);
     assert.match(h.state.syncConflicts.b[0].conflictReason, /alias/);
+  } finally {
+    globalThis.chrome = previous;
+  }
+});
+test("an identical remote copy under another ID settles to the smaller ID", async () => {
+  const previous = globalThis.chrome;
+  const h = harness(buildUserscriptFixture({ id: "b", moduleName: "same" }));
+  globalThis.chrome = h.chrome;
+  try {
+    const remote = buildUserscriptFixture({ id: "a", moduleName: "same" });
+    const encoded = await encodeSyncRevision(
+      { revision: "remote-a", script: remote },
+      []
+    );
+    Object.assign(h.sync, encoded.chunks, {
+      [syncManifestKey("a", "remote-a")]: encoded.manifest,
+    });
+    await ingestVerifiedSync(h.repository);
+    assert.deepEqual(Object.keys(h.state.documents), ["a"]);
+    assert.ok(h.state.tombstones.b);
+    assert.deepEqual(h.state.syncConflicts, {});
   } finally {
     globalThis.chrome = previous;
   }

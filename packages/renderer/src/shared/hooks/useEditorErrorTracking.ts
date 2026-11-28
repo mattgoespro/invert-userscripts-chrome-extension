@@ -8,6 +8,10 @@ import {
 import { setScriptErrors } from "@/shared/store/slices/workspace";
 import { CompilationError } from "@shared/errors";
 import { uuid } from "@shared/utils";
+import {
+  GLOBAL_DECLARATION_MARKER_OWNER,
+  watchGlobalDeclarationWarnings,
+} from "@/shared/utils/global-declaration-warnings";
 
 /**
  * Hook that captures Monaco editor errors and syncs them to Redux store.
@@ -46,6 +50,14 @@ export function useEditorErrorTracking(
             owner: "typescript",
           })
         : monaco.editor.getModelMarkers({ resource: model.uri });
+      if (language === "type-definition") {
+        markers.push(
+          ...monaco.editor.getModelMarkers({
+            resource: model.uri,
+            owner: GLOBAL_DECLARATION_MARKER_OWNER,
+          })
+        );
+      }
 
       const errors: DiagnosticError[] = markers.map((marker) => ({
         scriptId,
@@ -129,9 +141,14 @@ export function useEditorErrorTracking(
         updateErrors();
       }
     });
+    const declarationWarnings =
+      language === "type-definition"
+        ? watchGlobalDeclarationWarnings(model)
+        : undefined;
 
     return () => {
       disposable.dispose();
+      declarationWarnings?.dispose();
       if (isTypescriptModel && !model.isDisposed()) {
         // Drop any hint-promotion markers so they don't linger on cached models
         // after the editor unmounts.

@@ -7,7 +7,7 @@ const sidebarNavButtonVariants = cva(
   {
     variants: {
       active: {
-        true: "bg-selected text-foreground font-semibold",
+        true: "bg-selected shadow-[inset_2px_0_var(--selected-marker)] text-foreground font-semibold",
         false:
           "bg-transparent text-text-muted hover:bg-hover-overlay hover:text-foreground",
       },

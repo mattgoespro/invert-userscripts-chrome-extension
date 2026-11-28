@@ -100,6 +100,8 @@ export const toggleUserscript = createAsyncThunk(
       removedTabCount: applyResult.removedTabCount ?? 0,
       applySuccess: applyResult.success,
       staleSkipCount: applyResult.staleSkipCount ?? 0,
+      applyMessage: applyResult.message,
+      applyFailures: applyResult.failures,
     };
   }
 );

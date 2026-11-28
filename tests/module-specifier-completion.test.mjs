@@ -78,3 +78,13 @@ test("getModuleSpecifierSuggestions offers main/types after a known module slash
 test("getModuleSpecifierSuggestions returns nothing for unknown module segments", () => {
   assert.deepEqual(getModuleSpecifierSuggestions("missing/", modules), []);
 });
+
+test("getModuleSpecifierSuggestions limits declarations editors to types", () => {
+  for (const path of ["", "helpers/"]) {
+    assert.ok(
+      getModuleSpecifierSuggestions(path, modules, ["types"]).every(
+        (item) => item.entry === "types"
+      )
+    );
+  }
+});

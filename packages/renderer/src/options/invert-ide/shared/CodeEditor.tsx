@@ -1,4 +1,5 @@
 import { captureEditorSave } from "@/shared/services/draft-save-lifecycle";
+import { trackEditorHistory } from "@/shared/services/editor-history-service";
 import { flushScriptModelsToDraft } from "@/shared/store/select-userscript";
 import { store } from "@/shared/store/store";
 import { FormatterLanguage } from "@/sandbox/formatter";
@@ -6,6 +7,7 @@ import { useToast } from "@/shared/components/toast/ToastProvider";
 import { useAppDispatch, useAppSelector } from "@/shared/store/hooks";
 import { saveEditorCode } from "@/shared/store/slices/code-editor/thunks.code-editor";
 import { selectEditorSettings } from "@/shared/store/slices/settings";
+import { describeError } from "@/shared/utils/error-details";
 import { describeApplyResult } from "@/shared/store/slices/userscripts/messaging";
 import { EditorSettings } from "@shared/model";
 import { resolveEditorTheme } from "@shared/editor-theme";
@@ -24,20 +26,6 @@ export type CodeEditorLanguage = FormatterLanguage | "javascript";
 
 const DEFAULT_TAB_SIZE = 2;
 
-function getSaveErrorMessage(error: unknown): string {
-  if (
-    error &&
-    typeof error === "object" &&
-    "message" in error &&
-    typeof error.message === "string" &&
-    error.message
-  ) {
-    return error.message;
-  }
-
-  return "Unknown error";
-}
-
 export type CodeEditorProps = {
   modelId: string;
   /**
@@ -50,6 +38,7 @@ export type CodeEditorProps = {
    * by this component's unmount path.
    */
   scriptId?: string;
+  historyBuffer?: import("@shared/publication/contracts").ScriptBuffer;
   contents: string;
   language: CodeEditorLanguage;
   editable?: boolean;
@@ -68,6 +57,7 @@ export function CodeEditor(props: CodeEditorProps) {
   const {
     modelId,
     scriptId,
+    historyBuffer,
     language,
     contents,
     settingsOverride,
@@ -119,12 +109,15 @@ export function CodeEditor(props: CodeEditorProps) {
       },
       stickyScroll: { enabled: false },
       scrollbar: {
-        vertical: "hidden",
+        // Read-only output has no cursor to navigate by, so show where it is.
+        vertical: editable ? "hidden" : "auto",
         horizontal: "hidden",
         useShadows: false,
-        verticalScrollbarSize: 0,
+        verticalScrollbarSize: editable ? 0 : 6,
         horizontalScrollbarSize: 0,
-        handleMouseWheel: editable,
+        // Read-only editors scroll too, but hand the wheel to the page once
+        // they can't scroll further (e.g. the theme preview in settings).
+        alwaysConsumeMouseWheel: false,
       },
       scrollBeyondLastLine: editable,
       selectionHighlight: editable,
@@ -207,6 +200,9 @@ export function CodeEditor(props: CodeEditorProps) {
       editorInstance.setModel(model);
     }
 
+    if (editable && scriptId && historyBuffer) {
+      trackEditorHistory(model, scriptId, historyBuffer);
+    }
     onEditorReadyRef.current?.(editorInstance);
 
     const disposable = model.onDidChangeContent(() => {
@@ -219,7 +215,7 @@ export function CodeEditor(props: CodeEditorProps) {
     // `contents` is intentionally omitted: workspace models are synced by
     // WorkspaceService. Re-running this effect on every draft keystroke tore
     // down onDidChangeContent and dropped unsaved text on script switch.
-  }, [modelId, language, isWorkspaceModel]);
+  }, [modelId, language, isWorkspaceModel, editable, scriptId, historyBuffer]);
 
   // Tab size is a model option, and Monaco's indentation detection would
   // otherwise replace it for each new model. Runs after the model is attached.
@@ -315,12 +311,13 @@ export function CodeEditor(props: CodeEditorProps) {
               success: applySuccess,
               appliedTabCount: result.appliedTabCount,
               staleSkipCount,
+              message:
+                "applyMessage" in result ? result.applyMessage : undefined,
+              failures:
+                "applyFailures" in result ? result.applyFailures : undefined,
             });
 
-            toast({
-              variant: feedback.variant,
-              message: feedback.message,
-            });
+            toast(feedback);
           }
 
           const savedCode =
@@ -338,7 +335,8 @@ export function CodeEditor(props: CodeEditorProps) {
           console.error("Failed to save script:", error);
           toast({
             variant: "error",
-            message: `Failed to save: ${getSaveErrorMessage(error)}`,
+            message: "Failed to save the script.",
+            details: describeError(error),
           });
         }
       }

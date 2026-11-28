@@ -16,7 +16,7 @@ export function LanguageAcquisitionNotice() {
   return (
     <div
       role="status"
-      className="flex items-center gap-sm border-b border-border bg-surface-raised p-md text-sm text-text-muted-strong"
+      className="flex items-center gap-sm border-b border-border-subtle p-md text-sm text-text-muted-strong"
     >
       <span>Some library declarations could not be loaded. {message}</span>
       <Button variant="secondary" onClick={retryLanguageAcquisition}>

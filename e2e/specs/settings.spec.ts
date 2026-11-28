@@ -202,7 +202,7 @@ test.describe("Settings", () => {
     clearStorage,
   }) => {
     await clearStorage(optionsPage);
-    await optionsPage.setViewportSize({ width: 1280, height: 700 });
+    await optionsPage.setViewportSize({ width: 1280, height: 480 });
     await optionsPage.reload();
 
     const options = new OptionsPage(optionsPage);
@@ -227,7 +227,7 @@ test.describe("Settings", () => {
     await themeSelect.scrollIntoViewIfNeeded();
     await themeSelect.click();
     await optionsPage
-      .getByRole("button", { name: "GitHub Dark", exact: true })
+      .getByRole("option", { name: "GitHub Dark", exact: true })
       .click();
     // Measure after the click: Playwright scrolls the option into view first.
     const before = await content.evaluate((element) => element.scrollTop);
@@ -301,18 +301,23 @@ test.describe("Settings", () => {
       await expect(
         nav.getByRole("button", { name: label, exact: true })
       ).toHaveAttribute("aria-current", "true");
-      await optionsPage.waitForTimeout(900);
+      // The smooth scroll settles with the section at the top, unless the
+      // content runs out of room first. Its duration varies with load, so
+      // wait for the outcome instead of a fixed time.
+      await expect
+        .poll(async () => {
+          const atEnd = await content.evaluate(
+            (element) =>
+              element.scrollTop >=
+              element.scrollHeight - element.clientHeight - 1
+          );
+          return atEnd || Math.abs(await sectionTop(anchor)) <= 1;
+        })
+        .toBe(true);
+      // The highlight stays on the clicked label once scrolling stops.
       await expect(
         nav.getByRole("button", { name: label, exact: true })
       ).toHaveAttribute("aria-current", "true");
-      const scrollable = await content.evaluate(
-        (element) => element.scrollHeight - element.clientHeight
-      );
-      const scrollTop = await content.evaluate((element) => element.scrollTop);
-      // The section reaches the top, unless the content has run out of room.
-      if (scrollTop < scrollable - 1) {
-        expect(Math.abs(await sectionTop(anchor))).toBeLessThanOrEqual(1);
-      }
     }
   });
 });

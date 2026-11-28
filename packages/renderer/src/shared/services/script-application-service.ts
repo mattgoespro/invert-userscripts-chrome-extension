@@ -16,6 +16,7 @@ export async function applyAfterCommit(
             ? "applied"
             : "partial",
       message: result.message,
+      failures: result.failures,
       appliedTabCount: result.appliedTabCount,
       removedTabCount: result.removedTabCount ?? 0,
       staleSkipCount: result.staleSkipCount ?? 0,

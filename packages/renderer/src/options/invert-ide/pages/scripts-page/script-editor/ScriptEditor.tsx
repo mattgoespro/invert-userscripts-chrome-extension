@@ -234,7 +234,7 @@ export function ScriptEditor() {
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
-      <div className="flex min-w-0 items-center border-b border-border bg-surface-raised px-md pt-(--page-padding) pb-sm">
+      <div className="flex min-w-0 items-center px-md pt-(--page-padding) pb-sm">
         <ScriptMetadata
           key={script.id}
           script={script}
@@ -334,6 +334,7 @@ export function ScriptEditor() {
                             <TypeScriptCodeEditor
                               modelId={buildScriptModelId(script, "main")}
                               scriptId={script.id}
+                              historyBuffer="typescript"
                               contents={typescriptSource}
                               onCodeModified={(code) =>
                                 onCodeModified("typescript", code)
@@ -364,6 +365,7 @@ export function ScriptEditor() {
                             <TypeDefinitionCodeEditor
                               modelId={buildScriptModelId(script, "types")}
                               scriptId={script.id}
+                              historyBuffer="typeDefinitions"
                               contents={typeDefinitions}
                               onCodeModified={(code) =>
                                 onCodeModified("typeDefinitions", code)
@@ -392,6 +394,7 @@ export function ScriptEditor() {
                         <CodeEditor
                           modelId={buildScriptModelId(script, "styles")}
                           scriptId={script.id}
+                          historyBuffer="scss"
                           language="scss"
                           contents={scssSource}
                           onCodeModified={(code) =>

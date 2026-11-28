@@ -1,5 +1,6 @@
 import { Checkbox } from "@/shared/components/checkbox/Checkbox";
 import { useEffect, useRef, useState } from "react";
+import { describeError } from "@/shared/utils/error-details";
 import { useToast } from "@/shared/components/toast/ToastProvider";
 import { Select } from "@/shared/components/select/Select";
 import { PageHeader } from "@/shared/components/page-header/PageHeader";
@@ -19,7 +20,7 @@ import { rebuildCompiledUserscripts } from "@/shared/store/slices/userscripts/th
 import { getEditorThemes } from "@packages/monaco";
 import { resolveAppTheme } from "@shared/constants";
 import clsx from "clsx";
-import { AppThemePicker } from "./theme-picker/AppThemePicker";
+import { APP_THEME_OPTIONS } from "./app-theme-options";
 import { AppThemeName } from "@shared/model";
 import { SettingsSection } from "./SettingsSection";
 import { StorageUsagePanel } from "./StorageUsagePanel";
@@ -45,6 +46,10 @@ const SECTION_ANCHORS: Record<SettingsSectionId, string> = {
   build: "settings-build",
   advanced: "advanced-settings",
 };
+
+/** Centered; wide enough for the section nav, its gap and a 3xl content column. */
+const pageClass =
+  "mx-auto flex min-h-0 min-w-0 max-w-[61.75rem] flex-1 flex-col overflow-hidden px-md py-(--page-padding)";
 
 const navItemClass =
   "flex h-8 w-full cursor-pointer items-center rounded-default px-2.5 text-left text-base transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
@@ -176,10 +181,8 @@ export function Settings() {
     } catch (error) {
       toast({
         variant: "error",
-        message:
-          error instanceof Error
-            ? `Failed to rebuild compiled output: ${error.message}`
-            : "Failed to rebuild compiled output.",
+        message: "Failed to rebuild compiled output.",
+        details: describeError(error),
       });
     }
   };
@@ -259,7 +262,7 @@ export function Settings() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-md py-(--page-padding)">
+      <div className={pageClass}>
         {header}
         <div className="flex items-center justify-center p-2xl">
           <Typography variant="body">Loading settings...</Typography>
@@ -269,7 +272,7 @@ export function Settings() {
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-md py-(--page-padding)">
+    <div className={pageClass}>
       {header}
       <div className="flex min-h-0 flex-1 gap-xl">
         <nav
@@ -295,7 +298,7 @@ export function Settings() {
                 className={clsx(
                   navItemClass,
                   activeSection === "advanced"
-                    ? "bg-selected font-semibold text-foreground"
+                    ? "bg-selected font-semibold text-foreground shadow-[inset_2px_0_var(--selected-marker)]"
                     : "text-text-muted hover:bg-hover-overlay hover:text-foreground"
                 )}
               >
@@ -310,7 +313,7 @@ export function Settings() {
                 className={clsx(
                   navItemClass,
                   activeSection === section.id
-                    ? "bg-selected font-semibold text-foreground"
+                    ? "bg-selected font-semibold text-foreground shadow-[inset_2px_0_var(--selected-marker)]"
                     : "text-text-muted hover:bg-hover-overlay hover:text-foreground"
                 )}
               >
@@ -328,11 +331,13 @@ export function Settings() {
           <div id={SECTION_ANCHORS.appearance}>
             <SettingsSection
               title="App theme"
-              description="Colors for the IDE and popup. Each theme reserves its signal color for things that need your attention."
+              description="Colors for the IDE and popup."
             >
-              <AppThemePicker
+              <Select
+                label="App theme"
                 value={resolveAppTheme(settings.appTheme)}
                 onChange={handleAppThemeChange}
+                options={APP_THEME_OPTIONS}
               />
             </SettingsSection>
             <SettingsSection
@@ -378,7 +383,7 @@ export function Settings() {
                       type="radio"
                       name="error-lens"
                       value="on"
-                      className="accent-selected-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="accent-(--control-on) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       checked={settings.errorLens ?? true}
                       onChange={() => handleErrorLensChange(true)}
                     />
@@ -389,7 +394,7 @@ export function Settings() {
                       type="radio"
                       name="error-lens"
                       value="off"
-                      className="accent-selected-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="accent-(--control-on) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       checked={settings.errorLens === false}
                       onChange={() => handleErrorLensChange(false)}
                     />

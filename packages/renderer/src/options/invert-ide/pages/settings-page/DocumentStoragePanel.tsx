@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/shared/components/button/Button";
 import { repositoryRequest } from "@shared/publication/client";
 import { DriveSyncPanel } from "./drive-sync-panel/DriveSyncPanel";
+import { SyncConflictInbox } from "./sync-conflicts/SyncConflictInbox";
 interface StorageStatus {
   driveSyncEnabled?: boolean;
   pendingStyles?: number;
@@ -11,16 +12,6 @@ interface StorageStatus {
   pending: number;
   generation: number;
   publicationSyncStatus?: { status: string; message?: string };
-  conflicts: Record<
-    string,
-    Array<{
-      id: string;
-      revision: string;
-      script?: { name: string };
-      conflictReason?: string;
-    }>
-  >;
-  current?: Record<string, string>;
 }
 export function DocumentStoragePanel() {
   const [status, setStatus] = useState<StorageStatus>();
@@ -53,6 +44,7 @@ export function DocumentStoragePanel() {
   return (
     <div className="flex flex-col gap-sm text-sm text-text-muted-strong">
       <DriveSyncPanel />
+      <SyncConflictInbox />
       {!status?.driveSyncEnabled && (
         <p>
           Saved scripts continue syncing between browsers. Local document
@@ -121,69 +113,6 @@ export function DocumentStoragePanel() {
               )}
             </>
           )}
-          {Object.entries(status.conflicts ?? {}).map(([id, versions]) => (
-            <div key={id}>
-              <p>Sync conflict for {id}. Choose the saved version to keep.</p>
-              {status.current?.[id] && (
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    void run(() =>
-                      repositoryRequest({
-                        type: "publication.resolve",
-                        id,
-                        revision: status.current[id],
-                        generation: status.generation,
-                      })
-                    )
-                  }
-                >
-                  Keep this browser’s version
-                </Button>
-              )}
-              {versions.map((version) => (
-                <span key={version.revision}>
-                  {version.conflictReason && <p>{version.conflictReason}</p>}
-                  <Button
-                    disabled={busy}
-                    variant="secondary"
-                    onClick={() =>
-                      void run(() =>
-                        repositoryRequest({
-                          type: "publication.resolve",
-                          id,
-                          revision: version.revision,
-                          generation: status.generation,
-                        })
-                      )
-                    }
-                  >
-                    Use {version.script?.name ?? "deleted version"} (
-                    {version.revision.slice(0, 8)})
-                  </Button>
-                  {!status.current?.[id] && (
-                    <Button
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(() =>
-                          repositoryRequest({
-                            type: "publication.resolve",
-                            id,
-                            revision: version.revision,
-                            generation: status.generation,
-                            discard: true,
-                          })
-                        )
-                      }
-                    >
-                      Discard incoming script
-                    </Button>
-                  )}
-                </span>
-              ))}
-            </div>
-          ))}
         </>
       )}
       {error && (

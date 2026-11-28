@@ -99,6 +99,25 @@ test("a hung effect does not delay an effect for another tab", async () => {
   );
 });
 
+test("an effect's failure details reach the caller but not the stored receipt", async () => {
+  const h = harness({ publicationBackend: "transactional" });
+  const restore = withDocumentRepository(h.repository);
+  await withChrome(h.chrome, async () => {
+    try {
+      const receipt = { success: false, appliedTabCount: 0 };
+      const failures = [{ page: "example.com", reason: "boom" }];
+      const execute = async () => ({ ...receipt, failures });
+      assert.deepEqual(await runPublicationEffect("failed", execute), {
+        ...receipt,
+        failures,
+      });
+      assert.deepEqual(await runPublicationEffect("failed", execute), receipt);
+    } finally {
+      restore();
+    }
+  });
+});
+
 test("a retry of a running effect joins it instead of reporting an unknown outcome", async () => {
   const h = harness({ publicationBackend: "transactional" });
   const restore = withDocumentRepository(h.repository);
@@ -183,10 +202,9 @@ test("discarding a conflict stores a tombstone revision with no script key", asy
     try {
       await handleRepositoryRequest({
         type: "publication.resolve",
-        id: "discarded",
-        revision: "remote",
         generation: 4,
-        discard: true,
+        scripts: [{ id: "discarded", revision: "remote", discard: true }],
+        preferences: [],
       });
       await settled();
       const [entry] = Object.values(h.state.outbox);

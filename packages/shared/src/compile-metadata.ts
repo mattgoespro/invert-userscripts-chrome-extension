@@ -144,6 +144,22 @@ export function isCompiledCodeBuildCurrent(
   return true;
 }
 
+/**
+ * TypeScript still has to be compiled before it can run. A new script seeds an
+ * empty payload with a matching sourceHash, so hash metadata alone is not a
+ * finished build.
+ */
+export function isCompiledJavascriptReady(
+  script: UserscriptCompileSnapshot,
+  entry: CompiledCodeEntry | null | undefined
+): boolean {
+  if (!script.code.source.typescript.trim()) {
+    return true;
+  }
+
+  return Boolean(entry?.javascript?.trim());
+}
+
 export function buildCompiledCodeEntry(
   javascript: string,
   css: string,

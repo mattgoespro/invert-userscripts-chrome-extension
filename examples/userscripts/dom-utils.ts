@@ -1,3 +1,6 @@
+// @export-flags deepJS atStartJS isoCSS
+// @export-libraries rxjs webfontloader
+
 import { RetryOptions } from "./dom-utils.types";
 import { createLogger } from "./logger";
 

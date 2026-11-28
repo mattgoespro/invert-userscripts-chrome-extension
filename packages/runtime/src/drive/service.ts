@@ -1,4 +1,5 @@
 import type { StoredRepositoryState } from "@shared/storage/document-repository";
+import { settleIdenticalCollisions } from "@shared/storage/conflict-resolution";
 import {
   mergeDriveRecords,
   type DrivePhase,
@@ -261,7 +262,8 @@ export class DriveSyncService {
       }
       controller.signal.throwIfAborted();
       const changed = await this.options.repository.update((current) => {
-        const changed = mergeDriveRecords(current, incoming);
+        const merged = mergeDriveRecords(current, incoming);
+        const changed = settleIdenticalCollisions(current) || merged;
         current.drive!.downloaded = [
           ...new Set([...(current.drive!.downloaded ?? []), ...discovered]),
         ];

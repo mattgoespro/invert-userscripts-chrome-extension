@@ -56,6 +56,8 @@ export const saveEditorCode = createAsyncThunk(
       appliedTabCount: result.appliedTabCount,
       applySuccess: result.applySuccess,
       staleSkipCount: result.staleSkipCount,
+      applyMessage: result.applyMessage,
+      applyFailures: result.applyFailures,
     };
   }
 );

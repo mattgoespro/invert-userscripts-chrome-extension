@@ -1,7 +1,8 @@
 import * as ts from "typescript";
 
 /**
- * Bind a declarations pane to its own main module, independently of exports.
+ * A declarations pane as a module that exports nothing, for the TypeScript
+ * worker to bind privately to the owning main module.
  * This is a language-service extra lib, never source saved to the user's model.
  * Parsing stays in the existing build worker. Imports retain their original
  * directory and scope; declarations retain generics, comments and private peers.
@@ -41,17 +42,17 @@ export function buildOwnDeclarations(source: string): string {
         if (!ts.canHaveModifiers(node)) {
           return node;
         }
-        return context.factory.replaceModifiers(
-          node,
-          ts
+        return context.factory.replaceModifiers(node, [
+          context.factory.createModifier(ts.SyntaxKind.DeclareKeyword),
+          ...(ts
             .getModifiers(node)
             ?.filter(
               (modifier) =>
                 modifier.kind !== ts.SyntaxKind.ExportKeyword &&
                 modifier.kind !== ts.SyntaxKind.DefaultKeyword &&
                 modifier.kind !== ts.SyntaxKind.DeclareKeyword
-            )
-        );
+            ) ?? []),
+        ]);
       },
     ]);
     declarations.push(
@@ -66,5 +67,5 @@ export function buildOwnDeclarations(source: string): string {
   if (declarations.length === 0) {
     return "";
   }
-  return `${imports.join("\n")}\nexport {};\ndeclare module "./main" {\n${declarations.join("\n")}\n}\n`;
+  return `${imports.join("\n")}\nexport {};\n${declarations.join("\n")}\n`;
 }

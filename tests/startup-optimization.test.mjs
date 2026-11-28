@@ -127,6 +127,7 @@ test("diagnostic tracking ignores empty/repeated markers, publishes changed rang
     },
     "@/shared/store/slices/workspace": { setScriptErrors },
     "@/shared/store/slices/workspace/error-comparison": errorComparison,
+    "@/shared/utils/global-declaration-warnings": {},
     "@shared/utils": { uuid: () => `error-${++ids}` },
   });
   const model = {
@@ -190,6 +191,7 @@ test("workspace ignores unrelated dispatches, coalesces relevant changes and swi
     "@packages/monaco": {
       ensureTypescriptDefaults() {},
       registerModuleSpecifierCompletion: disposable,
+      registerStringCompletion: disposable,
     },
     "@shared/model": { getScriptModulePath: (script) => script.moduleName },
     "../utils/quick-fix-provider": { registerBespokeCodeActions: disposable },

@@ -35,6 +35,15 @@ export type RuntimePortMessageEvent<
   [K in T]: RuntimePortMessageByName<K>;
 }[T];
 
+/** One step that failed while applying scripts to an open tab. */
+export interface ApplyFailure {
+  /** Host of the page, or its URL when it has no host. */
+  page: string;
+  /** What was being injected, when the failure belongs to one step. */
+  step?: string;
+  reason: string;
+}
+
 export type ApplyScriptsResponse = {
   status?: "unknown";
   message?: string;
@@ -43,6 +52,8 @@ export type ApplyScriptsResponse = {
   removedTabCount?: number;
   /** Tabs that matched but were skipped because compiled output was stale. */
   staleSkipCount?: number;
+  /** Why tabs failed. Transient feedback; never kept in the effect record. */
+  failures?: ApplyFailure[];
 };
 
 export function isRuntimePort(name: string): name is RuntimePortMessageSource {

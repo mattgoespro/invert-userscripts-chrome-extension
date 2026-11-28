@@ -478,6 +478,57 @@ for (const backend of ["transactional", "legacy"]) {
   });
 }
 
+test("a query change on the same document still injects scripts that match it", async () => {
+  const script = buildUserscriptFixture({
+    id: "query",
+    moduleName: "query",
+    urlPatterns: ["https://example.com/*"],
+  });
+  await withRuntime(
+    {
+      tabs: [{ id: 260, url: "https://example.com/" }],
+      scripts: { query: script },
+      artifacts: { query: await artifactFor(script, "queryRun();", "") },
+    },
+    async (h) => {
+      h.frames[260] = {
+        documentId: "doc-260",
+        url: "https://example.com/?bp=1",
+      };
+      await injectMatchingScripts(260, "https://example.com/", "afterPageLoad");
+      assert.equal(count(h.executed, "queryRun"), 1);
+
+      h.frames[260] = {
+        documentId: "doc-260b",
+        url: "https://other.example/",
+      };
+      await injectMatchingScripts(260, "https://example.com/", "afterPageLoad");
+      assert.equal(count(h.executed, "queryRun"), 1);
+    }
+  );
+});
+
+test("an empty compiled script is retried after a real compile", async () => {
+  const script = buildUserscriptFixture({
+    id: "empty",
+    moduleName: "empty",
+  });
+  await withRuntime(
+    {
+      tabs: [{ id: 261, url: URL }],
+      scripts: { empty: script },
+      artifacts: { empty: await artifactFor(script, "", "") },
+    },
+    async (h) => {
+      await injectMatchingScripts(261, URL, "afterPageLoad");
+      assert.equal(h.executed.length, 0);
+      h.artifacts.empty = await artifactFor(script, "laterRun();", "");
+      await injectMatchingScripts(261, URL, "afterPageLoad");
+      assert.equal(count(h.executed, "laterRun"), 1);
+    }
+  );
+});
+
 test("the document ledger stays bounded per tab and is released with the tab", async () => {
   await withRuntime(await cssRuntime([{ id: 251, url: URL }]), async () => {
     for (let index = 0; index < 40; index++) {
@@ -490,5 +541,33 @@ test("the document ledger stays bounded per tab and is released with the tab", a
     await forgetTabDocuments(251);
     assert.equal(await hasDocumentStep("d39", "step"), false);
     assert.equal(await hasDocumentStep("other", "step"), true);
+  });
+});
+
+test("applying reports why each tab failed and skips discarded tabs", async () => {
+  const script = cssScript("reported");
+  const tabs = [
+    { id: 301, url: URL },
+    { id: 302, url: "https://sleeping.example/", discarded: true },
+  ];
+  const runtime = {
+    tabs,
+    scripts: { reported: script },
+    artifacts: { reported: await artifactFor(script, "boom()", "") },
+  };
+  await withRuntime(runtime, async (h) => {
+    h.execute = async () => [{ error: "boom is not defined" }];
+    assert.deepEqual(await applyScriptsToMatchingTabs(["reported"]), {
+      appliedTabCount: 0,
+      success: false,
+      staleSkipCount: 0,
+      failures: [
+        {
+          page: "example.com",
+          step: script.name,
+          reason: "boom is not defined",
+        },
+      ],
+    });
   });
 });

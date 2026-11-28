@@ -1,4 +1,5 @@
 import { reconcilePendingCss } from "./publication/css-reconciliation";
+import { registerEditorHistory } from "./ide/editor-history";
 import {
   onTabActivated,
   onTabRemoved,
@@ -29,6 +30,7 @@ import {
 import { initializeDriveSync } from "./drive/bootstrap";
 import { driveConfigured } from "./drive/transport";
 installRepositoryTransport(handleRepositoryRequest);
+registerEditorHistory();
 initializeDriveSync(
   documentRepository,
   () => handleRepositoryRequest({ type: "publication.activate" }),

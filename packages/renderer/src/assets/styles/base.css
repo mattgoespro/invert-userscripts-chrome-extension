@@ -1,81 +1,86 @@
 /* =============================================================================
    CSS Custom Properties (Primitives + Semantic + Components + Typography)
 
-   Every app theme is built from the same short list of primitives. Each
-   family is grounded in one material and follows the same rules:
+   Every app theme is built from the same short list of primitives; a theme
+   that omits one inherits Matte Grey's. Each family follows the same rules:
+   - surfaces, text and borders are neutral greys; hue belongs to signals,
+     status and syntax
    - every theme in a family shares the family's surfaces, which step
-     between two anchor colors: chrome < panel < base < raised < overlay
-   - variants differ only in their signal, selection, status and syntax
-     colors
-   - the accent is a signal, reserved for focus, unsaved work and the
-     primary action; selection uses its own quieter "selected" color
+     between two anchor colors: base < raised < overlay
+   - the sidebar, lists and status bar use the sunken color and editors use
+     base, with one subtle hairline between neighbors and none under headers;
+     raised and overlay are for things that float.
+   - inputs, hover and selection are translucent tints of what is behind them
+   - chrome is only the dark behind the scrim
+   - variants differ only in their signal, status and syntax colors
+   - the accent marks focus, unsaved work, the primary action, selection and
+     controls that are on; it never colors body text, hover or resting borders
    - muted text keeps at least 4.5:1 contrast, faint text at least 3:1
    - success, warning and danger keep the same meaning in every theme
    ============================================================================= */
 
 /* =========================================================================
    Primitive Tokens — Matte Grey (default)
-   The baseline grey: neutral surfaces with no hue, stepping between the
-   ground (#1c1c1c) and its edge (#333333), with an amber signal.
+   Neutral surfaces with no hue, stepping between the ground (#171717) and
+   its edge (#363636), with an amber signal. The sidebar, lists and status bar
+   sit on a darker sunken surface, so the editor is the lightest region.
    ========================================================================= */
 :root {
   color-scheme: dark;
 
-  --base-foreground: #dadada;
-  --base-text-muted: #a6a6a6;
-  --base-text-muted-strong: #8f8f8f;
-  --base-text-muted-faint: #727272;
+  --base-foreground: #ededed;
+  --base-text-muted: #ababab;
+  --base-text-muted-strong: #969696;
+  --base-text-muted-faint: #7a7a7a;
 
-  --base-surface-chrome: #141414;
-  --base-surface-panel: #181818;
-  --base-surface-base: #1c1c1c;
-  --base-surface-raised: #222222;
-  --base-surface-overlay: #151519;
-  --base-surface-input: #141414;
+  --base-surface-chrome: #0a0a0a;
+  --base-surface-sunken: #101010;
+  --base-surface-base: #171717;
+  --base-surface-raised: #1f1f1f;
+  --base-surface-overlay: #292929;
 
-  --base-border: #333333;
-  --base-border-subtle: #262626;
+  --base-border: #363636;
+  --base-border-subtle: #2a2a2a;
 
-  --base-accent: #e0a85a;
-  --base-accent-hover: #e8ba78;
-  --base-on-accent: #1c1c1c;
-  --base-selected: #454545;
-  --base-selected-strong: #6e6e6e;
-  --base-secondary: #bf94ff;
+  --base-accent: #ffb000;
+  --base-accent-hover: #ffc64a;
+  --base-on-accent: #171717;
+  --base-secondary: #5aa9ff;
 
-  --base-success: #8fc9a0;
-  --base-warning: #e6c65c;
-  --base-danger: #e88078;
-  --base-info: #70b5ff;
+  --base-success: #5fd38d;
+  --base-warning: #e9ed5a;
+  --base-danger: #ff6b6b;
+  --base-info: #5aa9ff;
 
   --base-hover-overlay: rgba(255, 255, 255, 0.04);
   --base-active-overlay: rgba(255, 255, 255, 0.08);
   --base-shadow: rgba(0, 0, 0, 0.6);
 
-  --base-error-accent: #f08a80;
+  --base-error-accent: #ff7a7a;
   --base-error-surface: #2a2020;
   --base-error-surface-dark: #201919;
   --base-error-text-muted: #dfb5b0;
   --base-error-border: #553333;
 
-  --base-syntax-keyword: #b4a7d6;
-  --base-syntax-function: #d9c99a;
-  --base-syntax-param: #a7c4dd;
-  --base-syntax-type: #92c7b5;
-  --base-syntax-punctuation: #dadada99;
-  --base-syntax-comment: #737373;
+  --base-syntax-keyword: #c78bff;
+  --base-syntax-function: #5aa9ff;
+  --base-syntax-param: #ffa552;
+  --base-syntax-type: #2fe0bd;
+  --base-syntax-punctuation: #ededed99;
+  --base-syntax-comment: #828282;
 
   /* ===================================================================
      Semantic Tokens
      =================================================================== */
   --accent: var(--base-accent);
   --accent-hover: var(--base-accent-hover);
-  --accent-muted: color-mix(in srgb, var(--accent) 22%, transparent);
-  --accent-subtle: color-mix(in srgb, var(--accent) 10%, transparent);
-  --accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
+  --accent-muted: color-mix(in srgb, var(--accent) 30%, transparent);
+  --accent-subtle: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 70%, transparent);
   --on-accent: var(--base-on-accent);
-  --selected: var(--base-selected);
-  --selected-strong: var(--base-selected-strong);
+  --selected: var(--accent-subtle);
+  --selected-border: var(--accent-border);
+  --selected-marker: var(--accent);
   --secondary: var(--base-secondary);
   --secondary-subtle: color-mix(in srgb, var(--secondary) 10%, transparent);
   --danger: var(--base-danger);
@@ -86,12 +91,11 @@
   --border: var(--base-border);
   --border-subtle: var(--base-border-subtle);
 
-  --surface-chrome: var(--base-surface-chrome);
+  --surface-sunken: var(--base-surface-sunken);
   --surface-base: var(--base-surface-base);
   --surface-raised: var(--base-surface-raised);
   --surface-overlay: var(--base-surface-overlay);
-  --surface-panel: var(--base-surface-panel);
-  --surface-input: var(--base-surface-input);
+  --surface-input: color-mix(in srgb, var(--foreground) 6%, transparent);
   --scrim: color-mix(in srgb, var(--base-surface-chrome) 72%, transparent);
 
   --text-base: 13px;
@@ -131,11 +135,11 @@
   --switch-foreground: var(--text-muted-faint);
   --switch-background: var(--border-subtle);
   --switch-border: var(--border);
-  --switch-on-background: var(--selected-strong);
-  --switch-on-foreground: var(--foreground);
+  --control-on: var(--accent);
+  --control-on-foreground: var(--on-accent);
 
   --select-background: var(--surface-input);
-  --select-border: var(--border);
+  --select-border: transparent;
 
   --toast-foreground: var(--foreground);
   --toast-shadow: 0 8px 28px var(--base-shadow), 0 0 0 1px var(--border-subtle);
@@ -182,431 +186,228 @@ body {
 }
 
 /* =========================================================================
-   Obsidian — volcanic glass with a molten gold signal. Every Obsidian theme
-   shares these surfaces, which step between the glass (#0e0e0e) and its
-   edge (#262626); the variants below change only their signal colors.
+   Obsidian: near-black surfaces. Every Obsidian theme shares these; the variants
+   below change only their signal, status and syntax colors. Deep also dims text.
    ========================================================================= */
 [data-theme^="obsidian"] {
-  /* Text */
-  --base-foreground: #cdd3cf;
-  --base-text-muted: #9aa39e;
-  --base-text-muted-strong: #828b86;
-  --base-text-muted-faint: #66706b;
+  --base-foreground: #e6e6e6;
+  --base-text-muted: #a6a6a6;
+  --base-text-muted-strong: #909090;
+  --base-text-muted-faint: #727272;
 
-  /* Surfaces */
-  --base-surface-chrome: #090909;
-  --base-surface-panel: #0b0b0b;
-  --base-surface-base: #0e0e0e;
+  --base-surface-chrome: #000000;
+  --base-surface-sunken: #040404;
+  --base-surface-base: #0a0a0a;
   --base-surface-raised: #141414;
-  --base-surface-overlay: #1d1d1d;
-  --base-surface-input: #090909;
+  --base-surface-overlay: #1f1f1f;
 
-  /* Borders */
-  --base-border: #262626;
-  --base-border-subtle: #1c1c1c;
+  --base-border: #303030;
+  --base-border-subtle: #222222;
 
-  /* Signal and selection */
-  --base-accent: #e2a555;
-  --base-accent-hover: #eab872;
-  --base-on-accent: #0e0e0e;
-  --base-selected: #24302b;
-  --base-selected-strong: #4e7a66;
-  --base-secondary: #8fc2a8;
-
-  /* Status */
-  --base-success: #7fcb98;
-  --base-warning: #e8c15a;
-  --base-danger: #e57373;
-  --base-info: #8fc2c8;
-
-  /* Interactive overlays */
-  --base-hover-overlay: rgba(230, 255, 240, 0.035);
-  --base-active-overlay: rgba(230, 255, 240, 0.07);
-  --base-shadow: rgba(0, 0, 0, 0.65);
-
-  /* Error states */
-  --base-error-accent: #ea8080;
-  --base-error-surface: #241c1c;
-  --base-error-surface-dark: #1a1414;
-  --base-error-text-muted: #dcb0b0;
-  --base-error-border: #4a2f2f;
-
-  /* Syntax */
-  --base-syntax-keyword: #c792ea;
-  --base-syntax-function: #e2c08d;
-  --base-syntax-param: #89ddff;
-  --base-syntax-type: #73c991;
-  --base-syntax-punctuation: #cdd3cf99;
-  --base-syntax-comment: #66706b;
+  --base-on-accent: #0a0a0a;
 }
 
-/* Obsidian Deep — dimmed text, muted gold signal. */
+/* Obsidian: gold signal. */
+[data-theme="obsidian"] {
+  --base-accent: #ffc400;
+  --base-accent-hover: #ffd54d;
+  --base-warning: #ff9d3c;
+
+  --base-syntax-keyword: #b26af7;
+  --base-syntax-function: #ffc219;
+  --base-syntax-param: #21c6ee;
+  --base-syntax-type: #31eb8d;
+  --base-syntax-punctuation: #e6e6e699;
+  --base-syntax-comment: #7a7a7a;
+}
+
+/* Obsidian Deep: dimmed text, deep gold signal. */
 [data-theme="obsidian-deep"] {
-  --base-foreground: #c2c8c5;
-  --base-text-muted: #8f9894;
-  --base-text-muted-strong: #7a837f;
-  --base-text-muted-faint: #5e6763;
+  --base-foreground: #c4c4c4;
+  --base-text-muted: #9c9c9c;
+  --base-text-muted-strong: #8a8a8a;
+  --base-text-muted-faint: #6c6c6c;
 
-  --base-accent: #cc9650;
-  --base-accent-hover: #d8aa6c;
-  --base-selected: #1e2826;
-  --base-selected-strong: #47695c;
-  --base-secondary: #86b39d;
+  --base-accent: #d99a1c;
+  --base-accent-hover: #e8b144;
 
-  --base-success: #74be8e;
-  --base-warning: #d9b556;
-  --base-danger: #da6d6d;
-  --base-info: #86b3b8;
-
-  --base-hover-overlay: rgba(230, 255, 240, 0.03);
-  --base-active-overlay: rgba(230, 255, 240, 0.06);
-  --base-shadow: rgba(0, 0, 0, 0.7);
-
-  --base-error-accent: #e07a7a;
-  --base-error-surface: #1e1616;
-  --base-error-surface-dark: #151010;
-  --base-error-text-muted: #d0a6a6;
-  --base-error-border: #432a2a;
-
-  --base-syntax-keyword: #b888d8;
-  --base-syntax-function: #d8b47e;
-  --base-syntax-param: #80c8e8;
-  --base-syntax-type: #68b580;
-  --base-syntax-punctuation: #c2c8c599;
-  --base-syntax-comment: #5e6763;
+  --base-syntax-keyword: #bd7dff;
+  --base-syntax-function: #bd8e01;
+  --base-syntax-param: #02d2fd;
+  --base-syntax-type: #5ac083;
+  --base-syntax-punctuation: #c4c4c499;
+  --base-syntax-comment: #7b7b7b;
 }
 
-/* Obsidian Ember — warm text with a lava signal. */
+/* Obsidian Ember: lava signal. */
 [data-theme="obsidian-ember"] {
-  --base-foreground: #d3c8c3;
-  --base-text-muted: #a39590;
-  --base-text-muted-strong: #8a7d78;
-  --base-text-muted-faint: #6e625d;
+  --base-accent: #ff5a2b;
+  --base-accent-hover: #ff7d57;
+  --base-danger: #ff5c93;
+  --base-error-accent: #ff78a5;
 
-  --base-accent: #f07a4e;
-  --base-accent-hover: #f4936f;
-  --base-selected: #33251f;
-  --base-selected-strong: #8a5640;
-  --base-secondary: #e0a98c;
-
-  --base-success: #9cc88e;
-  --base-warning: #e8bc5a;
-  --base-danger: #f0687a;
-  --base-info: #c0c8d0;
-
-  --base-hover-overlay: rgba(255, 240, 230, 0.035);
-  --base-active-overlay: rgba(255, 240, 230, 0.07);
-
-  --base-error-accent: #f2808e;
-  --base-error-surface: #261a1b;
-  --base-error-surface-dark: #1b1213;
-  --base-error-text-muted: #ddb0b2;
-  --base-error-border: #4f2c30;
-
-  --base-syntax-keyword: #c792ea;
-  --base-syntax-function: #f0a07e;
-  --base-syntax-param: #f2c38f;
-  --base-syntax-type: #78b0a0;
-  --base-syntax-punctuation: #d3c8c399;
-  --base-syntax-comment: #6e625d;
+  --base-syntax-keyword: #f85a56;
+  --base-syntax-function: #fe933f;
+  --base-syntax-param: #d0a60c;
+  --base-syntax-type: #16c0a9;
+  --base-syntax-punctuation: #e6e6e699;
+  --base-syntax-comment: #7a7a7a;
 }
 
-/* Obsidian Frost — cool text with an ice signal. */
+/* Obsidian Frost: ice signal. */
 [data-theme="obsidian-frost"] {
-  --base-foreground: #cbd3da;
-  --base-text-muted: #aaaeb1;
-  --base-text-muted-strong: #7e8a95;
-  --base-text-muted-faint: #63707b;
+  --base-accent: #62c4ff;
+  --base-accent-hover: #8ad3ff;
+  --base-secondary: #2fd6bd;
+  --base-info: #2fd6bd;
 
-  --base-accent: #9ccbf0;
-  --base-accent-hover: #b6d9f4;
-  --base-selected: #212930;
-  --base-selected-strong: #4a7598;
-  --base-secondary: #a8c4da;
-
-  --base-success: #80cdb0;
-  --base-warning: #e5c46b;
-  --base-danger: #e77d86;
-  --base-info: #6cc4bd;
-
-  --base-hover-overlay: rgba(240, 248, 255, 0.035);
-  --base-active-overlay: rgba(240, 248, 255, 0.07);
-
-  --base-error-accent: #ec8a92;
-  --base-error-surface: #221b20;
-  --base-error-surface-dark: #181317;
-  --base-error-text-muted: #d8b0b6;
-  --base-error-border: #482c34;
-
-  --base-syntax-keyword: #b898d8;
-  --base-syntax-function: #9ccbf0;
-  --base-syntax-param: #a0d4e8;
-  --base-syntax-type: #70b890;
-  --base-syntax-punctuation: #cbd3da99;
-  --base-syntax-comment: #63707b;
+  --base-syntax-keyword: #948cfd;
+  --base-syntax-function: #4cb9fd;
+  --base-syntax-param: #12e9fb;
+  --base-syntax-type: #00ebb9;
+  --base-syntax-punctuation: #e6e6e699;
+  --base-syntax-comment: #7a7a7a;
 }
 
 /* =========================================================================
-   Graphite — pencil lead. Every Graphite theme shares these surfaces, dark
-   steps of the lead (#4f555b), greyed and darkened, between the ground (#18191a) and
-   its edge (#2f3133); the variants below change only their signal colors.
+   Graphite: the lightest greys. Every Graphite theme shares these; the variants
+   below change only their signal, status and syntax colors.
    ========================================================================= */
 [data-theme^="graphite"] {
-  --base-surface-chrome: #111213;
-  --base-surface-panel: #151617;
-  --base-surface-base: #18191a;
-  --base-surface-raised: #1e1f21;
-  --base-surface-overlay: #27292b;
-  --base-surface-input: #111213;
+  --base-foreground: #e8e8e8;
+  --base-text-muted: #b4b4b4;
+  --base-text-muted-strong: #a6a6a6;
+  --base-text-muted-faint: #868686;
 
-  --base-border: #2f3133;
-  --base-border-subtle: #232527;
+  --base-surface-chrome: #111111;
+  --base-surface-sunken: #181818;
+  --base-surface-base: #202020;
+  --base-surface-raised: #292929;
+  --base-surface-overlay: #333333;
+
+  --base-border: #444444;
+  --base-border-subtle: #353535;
+
+  --base-on-accent: #202020;
 }
 
-/* Graphite — highlighter signal. */
+/* Graphite: highlighter signal. */
 [data-theme="graphite"] {
-  --base-foreground: #d8dadf;
-  --base-text-muted: #a3a7ae;
-  --base-text-muted-strong: #8c9099;
-  --base-text-muted-faint: #70747c;
+  --base-accent: #f4ee2a;
+  --base-accent-hover: #f9f56a;
+  --base-warning: #ffa23a;
 
-  --base-accent: #e8d25a;
-  --base-accent-hover: #f0de7c;
-  --base-on-accent: #1c1d20;
-  --base-selected: #2c3036;
-  --base-selected-strong: #5b646d;
-  --base-secondary: #8fb4d9;
-
-  --base-success: #8bcf9f;
-  --base-warning: #e8b04a;
-  --base-danger: #f07a6e;
-  --base-info: #4d9aff;
-
-  --base-hover-overlay: rgba(255, 255, 255, 0.04);
-  --base-active-overlay: rgba(255, 255, 255, 0.08);
-  --base-shadow: rgba(0, 0, 0, 0.55);
-
-  --base-error-accent: #f48771;
-  --base-error-surface: #2d2222;
-  --base-error-surface-dark: #221a1a;
-  --base-error-text-muted: #e0b4ac;
-  --base-error-border: #5a3434;
-
-  --base-syntax-keyword: #c9a0dc;
-  --base-syntax-function: #dcdcaa;
-  --base-syntax-param: #9cdcfe;
-  --base-syntax-type: #4ec9b0;
-  --base-syntax-punctuation: #d8dadf99;
-  --base-syntax-comment: #7a8a74;
+  --base-syntax-keyword: #be6ef3;
+  --base-syntax-function: #d2ba02;
+  --base-syntax-param: #0cc1fd;
+  --base-syntax-type: #0becc5;
+  --base-syntax-punctuation: #e8e8e899;
+  --base-syntax-comment: #8b8b8b;
 }
 
-/* Graphite Warm — warm text, brass signal. */
+/* Graphite Warm: brass signal. */
 [data-theme="graphite-warm"] {
-  --base-foreground: #ddd6ce;
-  --base-text-muted: #aba298;
-  --base-text-muted-strong: #948b81;
-  --base-text-muted-faint: #776f66;
+  --base-accent: #e0ab3c;
+  --base-accent-hover: #edc064;
 
-  --base-accent: #d9a441;
-  --base-accent-hover: #e4b862;
-  --base-on-accent: #1f1d1b;
-  --base-selected: #3b342c;
-  --base-selected-strong: #8c7350;
-  --base-secondary: #c7b08a;
-
-  --base-success: #9cc58a;
-  --base-warning: #e3b754;
-  --base-danger: #e07862;
-  --base-info: #a9c7d8;
-
-  --base-hover-overlay: rgba(255, 245, 230, 0.04);
-  --base-active-overlay: rgba(255, 245, 230, 0.08);
-  --base-shadow: rgba(0, 0, 0, 0.55);
-
-  --base-error-accent: #e8866f;
-  --base-error-surface: #2e211d;
-  --base-error-surface-dark: #231915;
-  --base-error-text-muted: #dfb6a8;
-  --base-error-border: #5c3a30;
-
-  --base-syntax-keyword: #d49bb5;
-  --base-syntax-function: #e3c07a;
-  --base-syntax-param: #a9c7d8;
-  --base-syntax-type: #8fc4a8;
-  --base-syntax-punctuation: #ddd6ce99;
-  --base-syntax-comment: #7c7468;
+  --base-syntax-keyword: #f263b0;
+  --base-syntax-function: #e9b119;
+  --base-syntax-param: #2abbff;
+  --base-syntax-type: #65eab7;
+  --base-syntax-punctuation: #e8e8e899;
+  --base-syntax-comment: #8b8b8b;
 }
 
-/* Graphite Dusk — violet text, lilac signal. */
+/* Graphite Dusk: lilac signal. */
 [data-theme="graphite-dusk"] {
-  --base-foreground: #dad8e3;
-  --base-text-muted: #a7a3b8;
-  --base-text-muted-strong: #8f8ba1;
-  --base-text-muted-faint: #736f86;
+  --base-accent: #b48cff;
+  --base-accent-hover: #c7a8ff;
 
-  --base-accent: #b69cf2;
-  --base-accent-hover: #c7b3f6;
-  --base-on-accent: #1d1c22;
-  --base-selected: #34304a;
-  --base-selected-strong: #7466b0;
-  --base-secondary: #a9b6f0;
-
-  --base-success: #8fd0b0;
-  --base-warning: #e8c06a;
-  --base-danger: #ee7f91;
-  --base-info: #a9b6f0;
-
-  --base-hover-overlay: rgba(240, 236, 255, 0.04);
-  --base-active-overlay: rgba(240, 236, 255, 0.08);
-  --base-shadow: rgba(0, 0, 0, 0.55);
-
-  --base-error-accent: #f08a9a;
-  --base-error-surface: #2c2029;
-  --base-error-surface-dark: #21171e;
-  --base-error-text-muted: #e2b6c2;
-  --base-error-border: #57324a;
-
-  --base-syntax-keyword: #e09edb;
-  --base-syntax-function: #f0c987;
-  --base-syntax-param: #b8b4ea;
-  --base-syntax-type: #7fd1c2;
-  --base-syntax-punctuation: #dad8e399;
-  --base-syntax-comment: #757189;
+  --base-syntax-keyword: #d97bd2;
+  --base-syntax-function: #e2ac47;
+  --base-syntax-param: #92a3ff;
+  --base-syntax-type: #1cdfce;
+  --base-syntax-punctuation: #e8e8e899;
+  --base-syntax-comment: #8b8b8b;
 }
 
-/* Graphite Ember — glowing ember signal. */
+/* Graphite Ember: ember signal. */
 [data-theme="graphite-ember"] {
-  --base-foreground: #dcd7d4;
-  --base-text-muted: #a9a19d;
-  --base-text-muted-strong: #918985;
-  --base-text-muted-faint: #756d69;
+  --base-accent: #ff8c2e;
+  --base-accent-hover: #ffa55c;
+  --base-danger: #ff6686;
+  --base-error-accent: #ff8099;
 
-  --base-accent: #f08a4b;
-  --base-accent-hover: #f4a06c;
-  --base-on-accent: #1d1c1c;
-  --base-selected: #3a302c;
-  --base-selected-strong: #8f5e44;
-  --base-secondary: #e0b08f;
-
-  --base-success: #9ccb8f;
-  --base-warning: #e8be55;
-  --base-danger: #f06a7a;
-  --base-info: #b8c8d8;
-
-  --base-hover-overlay: rgba(255, 240, 230, 0.04);
-  --base-active-overlay: rgba(255, 240, 230, 0.08);
-  --base-shadow: rgba(0, 0, 0, 0.55);
-
-  --base-error-accent: #f2808e;
-  --base-error-surface: #2e1f22;
-  --base-error-surface-dark: #221719;
-  --base-error-text-muted: #e2b3b8;
-  --base-error-border: #5a3038;
-
-  --base-syntax-keyword: #d6a0d0;
-  --base-syntax-function: #f0a678;
-  --base-syntax-param: #b8d0e0;
-  --base-syntax-type: #8fc8b0;
-  --base-syntax-punctuation: #dcd7d499;
-  --base-syntax-comment: #7a706b;
+  --base-syntax-keyword: #fe86c3;
+  --base-syntax-function: #fea260;
+  --base-syntax-param: #2eb3ff;
+  --base-syntax-type: #0dc89d;
+  --base-syntax-punctuation: #e8e8e899;
+  --base-syntax-comment: #8b8b8b;
 }
 
 /* =========================================================================
-   Basalt — cooled lava stone with an ember signal. Surfaces step between
-   the stone (#161718) and its edge (#2e3032).
+   Basalt: stone grey with a coral ember signal.
    ========================================================================= */
 [data-theme="basalt"] {
-  --base-foreground: #d6dade;
-  --base-text-muted: #a0a7af;
-  --base-text-muted-strong: #8a9199;
-  --base-text-muted-faint: #6f767e;
+  --base-foreground: #e0e0e0;
+  --base-text-muted: #ababab;
+  --base-text-muted-strong: #9b9b9b;
+  --base-text-muted-faint: #7e7e7e;
 
-  --base-surface-chrome: #100f0f;
-  --base-surface-panel: #171716;
-  --base-surface-base: #161718;
-  --base-surface-raised: #1c1d1f;
-  --base-surface-overlay: #252628;
-  --base-surface-input: #101112;
+  --base-surface-chrome: #0d0d0d;
+  --base-surface-sunken: #141414;
+  --base-surface-base: #1b1b1b;
+  --base-surface-raised: #242424;
+  --base-surface-overlay: #2e2e2e;
 
-  --base-border: #2e3032;
-  --base-border-subtle: #222325;
+  --base-border: #3c3c3c;
+  --base-border-subtle: #303030;
 
-  --base-accent: #d6764c;
-  --base-accent-hover: #ffad8a;
-  --base-on-accent: #161718;
-  --base-selected: #2f2622;
-  --base-selected-strong: #8a5f48;
-  --base-secondary: #9cc0dc;
+  --base-on-accent: #1b1b1b;
 
-  --base-success: #8fcc9f;
-  --base-warning: #e8b34a;
-  --base-danger: #f06a7a;
-  --base-info: #8ae2ff;
+  --base-accent: #f9774e;
+  --base-accent-hover: #ff9875;
+  --base-danger: #ff6192;
+  --base-error-accent: #ff7fa6;
 
-  --base-hover-overlay: rgba(235, 238, 242, 0.04);
-  --base-active-overlay: rgba(235, 238, 242, 0.08);
-  --base-shadow: rgba(0, 0, 0, 0.55);
-
-  --base-error-accent: #f27f8c;
-  --base-error-surface: #2c2224;
-  --base-error-surface-dark: #221a1c;
-  --base-error-text-muted: #e0b6b0;
-  --base-error-border: #5a3434;
-
-  --base-syntax-keyword: #c6a4e0;
-  --base-syntax-function: #e2d48c;
-  --base-syntax-param: #9cc9e6;
-  --base-syntax-type: #7fcbb4;
-  --base-syntax-punctuation: #d6dade99;
-  --base-syntax-comment: #717d70;
+  --base-syntax-keyword: #bd94ff;
+  --base-syntax-function: #e6cd51;
+  --base-syntax-param: #3fb7ff;
+  --base-syntax-type: #0eeec6;
+  --base-syntax-punctuation: #e0e0e099;
+  --base-syntax-comment: #858585;
 }
 
 /* =========================================================================
-   Carbon — woven fibre with an electric cyan signal. Surfaces step between
-   the weave (#131416) and its edge (#2b2d31).
+   Carbon: high-contrast black with an electric cyan signal.
    ========================================================================= */
 [data-theme="carbon"] {
-  --base-foreground: #dcdee2;
-  --base-text-muted: #a2a6ad;
-  --base-text-muted-strong: #8b8f96;
-  --base-text-muted-faint: #6e727a;
+  --base-foreground: #f2f2f2;
+  --base-text-muted: #ababab;
+  --base-text-muted-strong: #969696;
+  --base-text-muted-faint: #787878;
 
-  --base-surface-chrome: #070708;
-  --base-surface-panel: #111212;
-  --base-surface-base: #131416;
-  --base-surface-raised: #191a1d;
-  --base-surface-overlay: #222428;
-  --base-surface-input: #0e0f10;
+  --base-surface-chrome: #050505;
+  --base-surface-sunken: #0b0b0b;
+  --base-surface-base: #111111;
+  --base-surface-raised: #1a1a1a;
+  --base-surface-overlay: #252525;
 
-  --base-border: #2b2d31;
-  --base-border-subtle: #1f2124;
+  --base-border: #343434;
+  --base-border-subtle: #282828;
 
-  --base-accent: #4fd6e8;
-  --base-accent-hover: #7ae0ee;
-  --base-on-accent: #0e0f10;
-  --base-selected: #1d2f36;
-  --base-selected-strong: #2f7f8f;
-  --base-secondary: #8fd8e3;
+  --base-on-accent: #111111;
 
-  --base-success: #7ed9a6;
-  --base-warning: #f0c04f;
-  --base-danger: #ff7a85;
-  --base-info: #4382fe;
+  --base-accent: #00dcff;
+  --base-accent-hover: #5ce8ff;
+  --base-secondary: #6a97ff;
+  --base-info: #6a97ff;
 
-  --base-hover-overlay: rgba(230, 250, 255, 0.04);
-  --base-active-overlay: rgba(230, 250, 255, 0.08);
-  --base-shadow: rgba(0, 0, 0, 0.65);
-
-  --base-error-accent: #ff8a94;
-  --base-error-surface: #261b1e;
-  --base-error-surface-dark: #1b1316;
-  --base-error-text-muted: #e3b3b8;
-  --base-error-border: #52303a;
-
-  --base-syntax-keyword: #a9a6ff;
-  --base-syntax-function: #6fe0f0;
-  --base-syntax-param: #b6c8e8;
-  --base-syntax-type: #7fe0b8;
-  --base-syntax-punctuation: #dcdee299;
-  --base-syntax-comment: #6e727a;
+  --base-syntax-keyword: #9186fe;
+  --base-syntax-function: #22e4ff;
+  --base-syntax-param: #70afff;
+  --base-syntax-type: #60e3a5;
+  --base-syntax-punctuation: #f2f2f299;
+  --base-syntax-comment: #7e7e7e;
 }

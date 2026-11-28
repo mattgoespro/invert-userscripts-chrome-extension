@@ -10,7 +10,7 @@ export class ModulesPage {
     return this.page.getByRole("button", { name: "Add module", exact: true });
   }
 
-  /** The modules table row for a module name. */
+  /** The row for a module name. */
   moduleRow(name: string) {
     return this.page
       .getByTestId("module-row")
@@ -40,22 +40,28 @@ export class ModulesPage {
       .click();
   }
 
+  /** Open a module's details. */
+  async expandModule(name: string) {
+    await this.moduleRow(name).getByRole("button", { expanded: false }).click();
+  }
+
   /**
    * Delete a module by its display name.
    * Accepts the confirm() dialog automatically.
    */
   async deleteModule(name: string) {
     this.page.on("dialog", (dialog) => dialog.accept());
+    await this.expandModule(name);
     await this.moduleRow(name)
       .getByRole("button", { name: `Delete ${name}`, exact: true })
       .click();
   }
 
   /**
-   * Toggle the enabled/disabled checkbox for a module by name.
+   * Toggle the switch for a module by name.
    */
   async toggleModule(name: string) {
-    await this.moduleRow(name).locator("input[type='checkbox']").click();
+    await this.moduleRow(name).getByRole("checkbox").press("Space");
   }
 
   /** Returns true if the module card for the given name is present. */

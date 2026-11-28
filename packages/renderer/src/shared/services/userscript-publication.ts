@@ -1,10 +1,12 @@
 import type { ApplyScriptsResponse } from "@shared/messages";
+import type { ApplyOutcome } from "@shared/publication/contracts";
 import { applyAfterCommit } from "./script-application-service";
 import {
   buildCompiledCodeEntry,
   hashUserscriptCompileSources,
   digestUserscriptCompileSources,
   isCompiledCodeBuildCurrent,
+  isCompiledJavascriptReady,
   isUserscriptCompileSnapshotStale,
   type CompiledOutputBuildOptions,
 } from "@shared/compile-metadata";
@@ -281,9 +283,14 @@ async function saveDraftSnapshot(
     ? mergeCompiledCode(script, compiledEntry)
     : script;
   context.acceptPublished?.(published);
-  const applyResult = applyTabs
+  const applyResult: ApplyOutcome = applyTabs
     ? await applyAfterCommit([scriptId], context.apply)
-    : { appliedTabCount: 0, status: "not-requested", staleSkipCount: 0 };
+    : {
+        status: "not-requested",
+        appliedTabCount: 0,
+        removedTabCount: 0,
+        staleSkipCount: 0,
+      };
   return {
     script: published,
     conflictId,
@@ -291,7 +298,9 @@ async function saveDraftSnapshot(
     applySuccess:
       applyResult.status === "applied" ||
       applyResult.status === "not-requested",
-    staleSkipCount: applyResult.staleSkipCount ?? 0,
+    staleSkipCount: applyResult.staleSkipCount,
+    applyMessage: applyResult.message,
+    applyFailures: applyResult.failures,
   };
 }
 
@@ -500,7 +509,8 @@ export function rebuildArtifact(
       isCompiledCodeBuildCurrent(compiled, {
         ...context.getBuildOptions(),
         sourceHash: hashUserscriptCompileSources(script),
-      })
+      }) &&
+      isCompiledJavascriptReady(script, compiled)
     ) {
       return undefined;
     }

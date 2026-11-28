@@ -1,7 +1,13 @@
 import { reconcilePendingCss } from "./css-reconciliation";
-import { handleDriveRequest, scheduleDriveSync } from "../drive/runtime";
-import { captureDriveScript } from "@shared/storage/drive-sync";
-import { findDuplicateModulePathScript } from "@shared/model";
+import {
+  handleDriveRequest,
+  notifyDriveRestored,
+  scheduleDriveSync,
+} from "../drive/runtime";
+import {
+  isConflictResolution,
+  resolveConflicts,
+} from "@shared/storage/conflict-resolution";
 import { applyLegacyMutation } from "@shared/publication/legacy-mutation";
 import { IndexedDocumentRepository } from "@shared/storage/indexeddb/repository";
 import { migrateLegacyDocuments } from "@shared/storage/indexeddb/migration";
@@ -125,79 +131,17 @@ export async function handleRepositoryRequest(
     return { status: "synced" };
   }
   if (request.type === "publication.resolve") {
-    if (
-      typeof request.id !== "string" ||
-      typeof request.revision !== "string" ||
-      !Number.isSafeInteger(request.generation)
-    ) {
+    if (!isConflictResolution(request)) {
       throw new Error("Invalid conflict resolution.");
     }
     await documentRepository.update((state) => {
-      if (state.generation !== request.generation) {
-        throw new Error(
-          "Saved data changed. Refresh the conflict before choosing a version."
-        );
-      }
-      const local = state.documents[request.id];
-      let selected =
-        local?.revision === request.revision
-          ? { id: request.id, ...local }
-          : state.syncConflicts[request.id]?.find(
-              (entry) => entry.revision === request.revision
-            );
-      if (!selected) {
-        throw new Error(
-          "This conflict has changed. Refresh before choosing a version."
-        );
-      }
-      if (request.discard === true) {
-        const { script: _discarded, ...tombstone } = selected;
-        selected = tombstone;
-      }
-      if (
-        selected.script &&
-        findDuplicateModulePathScript(
-          Object.values(state.documents).map((document) => document.script),
-          selected.script
-        )
-      ) {
-        throw new Error(
-          "Another saved script already uses this module alias. Rename it before keeping this version."
-        );
-      }
-      const revision = crypto.randomUUID();
-      const parents = [
-        ...new Set(
-          [
-            ...(state.syncHeads[request.id] ?? []),
-            selected.revision,
-            state.documents[request.id]?.revision,
-          ].filter(Boolean)
-        ),
-      ];
-      if (selected.script) {
-        delete state.tombstones[request.id];
-        state.documents[request.id] = {
-          script: selected.script,
-          revision,
-          parents,
-        };
-      } else {
-        delete state.documents[request.id];
-        state.tombstones[request.id] = { revision, parents };
-      }
-      state.cssOutbox ??= {};
-      state.cssOutbox[request.id] = revision;
-      delete state.artifacts[request.id];
-      delete state.syncConflicts[request.id];
-      state.syncRecords[revision] = { revision, parents };
-      state.outbox[revision] = { ...selected, revision, parents };
-      state.syncHeads[request.id] = [revision];
-      state.generation++;
-      captureDriveScript(state, request.id);
+      resolveConflicts(state, request);
       return { state, value: undefined };
     });
     notifyPublication();
+    if (request.preferences.length > 0) {
+      notifyDriveRestored();
+    }
     void reconcilePendingCss(documentRepository).catch(console.error);
     void flushSync(documentRepository).catch(console.error);
     scheduleDriveSync();

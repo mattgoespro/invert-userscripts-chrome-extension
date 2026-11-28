@@ -42,12 +42,12 @@
   }
 
   input:checked + .switch--slider {
-    background: var(--switch-on-background);
-    border-color: var(--switch-on-background);
+    background: var(--control-on);
+    border-color: var(--control-on);
   }
 
   input:checked + .switch--slider::before {
-    background: var(--switch-on-foreground);
+    background: var(--control-on-foreground);
     transform: translateX(14px);
   }
 
@@ -82,8 +82,8 @@
   }
 
   .checkbox:checked {
-    background: var(--selected-strong);
-    border-color: var(--selected-strong);
+    background: var(--control-on);
+    border-color: var(--control-on);
   }
 
   .checkbox:checked::after {
@@ -93,7 +93,7 @@
     top: 2px;
     width: 5px;
     height: 10px;
-    border: solid var(--switch-on-foreground);
+    border: solid var(--control-on-foreground);
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
   }
@@ -109,7 +109,7 @@
   .resize-handle::after {
     content: "";
     position: absolute;
-    background: var(--border);
+    background: var(--border-subtle);
     transition:
       background-color 0.1s ease-out 0.1s,
       width 0.1s ease-out 0.1s,

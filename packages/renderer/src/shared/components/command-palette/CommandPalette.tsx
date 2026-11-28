@@ -178,7 +178,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           onSelect={executeCommand}
           onHover={setSelectedIndex}
         />
-        <div className="flex gap-lg border-t border-border-subtle bg-surface-chrome px-md py-1.5 text-[11px] text-text-muted-strong">
+        <div className="flex gap-lg border-t border-border-subtle px-md py-1.5 text-[11px] text-text-muted-strong">
           <span>Enter to run</span>
           <span>Up and Down to move</span>
           <span>Esc to close</span>

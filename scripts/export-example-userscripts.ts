@@ -54,10 +54,14 @@ interface UjsBackup {
   [ruleId: `r:${string}`]: UjsRuleContent;
 }
 
-interface ExampleRuleSettings {
+interface ExampleUserscript {
+  name: string;
+  typescript: string;
+  javascript: string;
+  scss: string;
+  dependencies: string[];
   flags: string[];
-  /** Other example filename stems, or keys of `EXTERNAL_LIBRARIES`, in load order. */
-  libs: string[];
+  externalLibraries: string[];
 }
 
 /**
@@ -76,44 +80,6 @@ const EXTERNAL_LIBRARIES: Record<string, UjsLibrary> = {
     name: "webfontloader",
     src: "https://ajax.googleapis.com/ajax/libs/webfont/1.6.26/webfont.js",
     type: "js",
-  },
-};
-
-const DEFAULT_RULE_SETTINGS: ExampleRuleSettings = {
-  flags: ["shared"],
-  libs: [],
-};
-
-/** Run settings that can't be read from the source files themselves. */
-const RULE_SETTINGS: Record<string, ExampleRuleSettings> = {
-  logger: {
-    flags: ["shared", "deepJS", "atStartJS"],
-    libs: ["pretty-stringify"],
-  },
-  "dom-utils": {
-    flags: ["shared", "deepJS", "atStartJS", "isoCSS"],
-    libs: ["logger", "rxjs", "webfontloader"],
-  },
-  "view-video-source-common": {
-    flags: ["shared", "deepJS", "atStartJS", "isoJS"],
-    libs: ["logger", "dom-utils"],
-  },
-  "view-video-source-embedded": {
-    flags: ["deepJS", "isoJS"],
-    libs: ["view-video-source-common"],
-  },
-  "view-video-source-main": {
-    flags: ["isoJS"],
-    libs: [
-      "logger",
-      "view-video-source-common",
-      "dom-utils",
-      "toasts",
-      "button",
-      "webfontloader",
-      "dom-frame-detection",
-      "material-icons",
-    ],
   },
 };
 
@@ -190,32 +156,91 @@ function compileTypeScript(fileName: string, source: string): string {
   return outputText.replace(/^\/\* eslint-(?:disable|enable).*\*\/\r?\n/gm, "");
 }
 
-function resolveRuleLibs(
+function collectDependencies(
+  javascript: string,
   name: string,
-  libs: string[],
-  exampleNames: Set<string>
+  exampleNames: ReadonlySet<string>
 ): string[] {
-  return libs.map((lib) => {
-    if (exampleNames.has(lib)) {
-      return getRuleId(lib);
+  const source = ts.createSourceFile(
+    `${name}.js`,
+    javascript,
+    ts.ScriptTarget.ESNext
+  );
+  const dependencies = new Set<string>();
+
+  function visit(node: ts.Node): void {
+    let specifier: ts.Node | undefined;
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      specifier = node.moduleSpecifier;
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword
+    ) {
+      specifier = node.arguments[0];
     }
 
-    if (EXTERNAL_LIBRARIES[lib]) {
-      return EXTERNAL_LIBRARIES[lib].id;
+    if (specifier && ts.isStringLiteralLike(specifier)) {
+      const relative = specifier.text.startsWith("./")
+        ? path.posix.normalize(specifier.text).replace(/\.(?:ts|js)$/, "")
+        : undefined;
+      const shared = /^scripts\/([^/]+)\/main$/.exec(specifier.text)?.[1];
+      const dependency = relative ?? shared;
+      if (dependency && dependency !== name && exampleNames.has(dependency)) {
+        dependencies.add(dependency);
+      }
     }
+    ts.forEachChild(node, visit);
+  }
 
-    throw new Error(`${name}: unknown library "${lib}"`);
+  visit(source);
+  return [...dependencies];
+}
+
+function readExportDirective(
+  source: string,
+  directive: "flags" | "libraries"
+): string[] {
+  const pattern = new RegExp(`^//\\s*@export-${directive}\\s+(.+)$`);
+  return (ts.getLeadingCommentRanges(source, 0) ?? []).flatMap((comment) => {
+    const value = pattern.exec(source.slice(comment.pos, comment.end))?.[1];
+    return value?.trim().split(/\s+/).filter(Boolean) ?? [];
   });
 }
 
-function readExampleNames(): Set<string> {
-  return new Set(
-    fs
-      .readdirSync(sourceDirectory)
-      .filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts"))
-      .map((file) => file.replace(/\.ts$/, ""))
-      .sort((left, right) => left.localeCompare(right))
-  );
+function readExamples(): ExampleUserscript[] {
+  const fileNames = fs
+    .readdirSync(sourceDirectory)
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts"))
+    .sort((left, right) => left.slice(0, -3).localeCompare(right.slice(0, -3)));
+  const exampleNames = new Set(fileNames.map((file) => file.slice(0, -3)));
+
+  return fileNames.map((fileName) => {
+    const name = fileName.slice(0, -3);
+    const typescript = fs.readFileSync(
+      path.join(sourceDirectory, fileName),
+      "utf8"
+    );
+    // TypeScript erases type-only imports before collecting runtime dependencies.
+    const javascript = compileTypeScript(fileName, typescript);
+    const externalLibraries = readExportDirective(typescript, "libraries");
+    for (const library of externalLibraries) {
+      if (!Object.hasOwn(EXTERNAL_LIBRARIES, library)) {
+        throw new Error(`${name}: unknown library "${library}"`);
+      }
+    }
+
+    return {
+      name,
+      typescript,
+      javascript,
+      scss: readOptionalSource(`${name}.scss`),
+      dependencies: collectDependencies(javascript, name, exampleNames),
+      flags: readExportDirective(typescript, "flags").filter(
+        (flag) => flag !== "shared"
+      ),
+      externalLibraries,
+    };
+  });
 }
 
 function readOptionalSource(fileName: string): string {
@@ -230,33 +255,24 @@ function readOptionalSource(fileName: string): string {
  * Invert global modules are per-install; add them in the Modules page.
  */
 function buildInvertTransferFile(
-  exampleNames: Set<string>
+  examples: ExampleUserscript[],
+  sharedNames: ReadonlySet<string>
 ): UserscriptsTransferFile {
-  const userscripts = [...exampleNames].map((name): UserscriptImportEntry => {
-    const settings = RULE_SETTINGS[name] ?? DEFAULT_RULE_SETTINGS;
+  const userscripts = examples.map((example): UserscriptImportEntry => {
+    const { name, typescript, scss, dependencies, flags } = example;
 
     return {
       name,
       enabled: false,
       urlPatterns: [],
-      runAt: settings.flags.includes("atStartJS")
-        ? "beforePageLoad"
-        : "afterPageLoad",
-      moduleName: settings.flags.includes("shared") ? name : "",
+      runAt: flags.includes("atStartJS") ? "beforePageLoad" : "afterPageLoad",
+      moduleName: sharedNames.has(name) ? name : "",
       sources: {
-        typescript: readOptionalSource(`${name}.ts`),
+        typescript,
         "typescript-declarations": readOptionalSource(`${name}.global.d.ts`),
-        scss: readOptionalSource(`${name}.scss`),
+        scss,
       },
-      sharedImports: settings.libs.filter((lib) => {
-        if (exampleNames.has(lib)) {
-          return true;
-        }
-        if (!EXTERNAL_LIBRARIES[lib]) {
-          throw new Error(`${name}: unknown library "${lib}"`);
-        }
-        return false;
-      }),
+      sharedImports: dependencies,
       globalModuleImports: [],
     };
   });
@@ -277,10 +293,13 @@ function buildInvertTransferFile(
 }
 
 function exportExampleUserscripts(format: ExportFormat, outputPath: string) {
-  const exampleNames = readExampleNames();
+  const examples = readExamples();
+  const sharedNames = new Set(
+    examples.flatMap((example) => example.dependencies)
+  );
 
   if (format === "invert") {
-    const file = buildInvertTransferFile(exampleNames);
+    const file = buildInvertTransferFile(examples, sharedNames);
     fs.ensureDirSync(path.dirname(outputPath));
     fs.writeFileSync(
       outputPath,
@@ -293,10 +312,14 @@ function exportExampleUserscripts(format: ExportFormat, outputPath: string) {
     return;
   }
 
-  exportUjsBackup(exampleNames, outputPath);
+  exportUjsBackup(examples, sharedNames, outputPath);
 }
 
-function exportUjsBackup(exampleNames: Set<string>, outputPath: string): void {
+function exportUjsBackup(
+  examples: ExampleUserscript[],
+  sharedNames: ReadonlySet<string>,
+  outputPath: string
+): void {
   const now = Date.now();
   const backup: UjsBackup = {
     info: {
@@ -309,31 +332,31 @@ function exportUjsBackup(exampleNames: Set<string>, outputPath: string): void {
     rules: [],
   };
 
-  for (const name of exampleNames) {
-    const fileName = `${name}.ts`;
-    const typescript = fs.readFileSync(
-      path.join(sourceDirectory, fileName),
-      "utf8"
-    );
-    const scssPath = path.join(sourceDirectory, `${name}.scss`);
-    const scss = fs.existsSync(scssPath)
-      ? fs.readFileSync(scssPath, "utf8")
-      : "";
-    const settings = RULE_SETTINGS[name] ?? DEFAULT_RULE_SETTINGS;
+  for (const {
+    name,
+    javascript,
+    scss,
+    dependencies,
+    flags,
+    externalLibraries,
+  } of examples) {
     const id = getRuleId(name);
 
     backup.rules.push({
       id,
       name,
       urls: "",
-      libs: resolveRuleLibs(name, settings.libs, exampleNames),
+      libs: [
+        ...dependencies.map(getRuleId),
+        ...externalLibraries.map((library) => EXTERNAL_LIBRARIES[library].id),
+      ],
       // Disabled rules still load when another rule depends on them.
-      flags: [...settings.flags, "off"],
+      flags: [...(sharedNames.has(name) ? ["shared"] : []), ...flags, "off"],
       created: now,
       updated: now,
     });
     backup[id] = {
-      js: compileTypeScript(fileName, typescript),
+      js: javascript,
       jsDraft: "",
       scss,
       scssDraft: "",

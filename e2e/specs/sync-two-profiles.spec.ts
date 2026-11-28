@@ -78,7 +78,17 @@ test("two independent profiles retain concurrent edits and converge after explic
           {
             id: script.id,
             expectedRevision: base,
-            script: { ...script, name: "Device A" },
+            script: {
+              ...script,
+              name: "Device A",
+              code: {
+                ...script.code,
+                source: {
+                  ...script.code.source,
+                  typescript: 'export const device = "A";',
+                },
+              },
+            },
           },
         ],
       },
@@ -91,7 +101,17 @@ test("two independent profiles retain concurrent edits and converge after explic
           {
             id: script.id,
             expectedRevision: base,
-            script: { ...script, name: "Device B" },
+            script: {
+              ...script,
+              name: "Device B",
+              code: {
+                ...script.code,
+                source: {
+                  ...script.code.source,
+                  typescript: 'export const device = "B";',
+                },
+              },
+            },
           },
         ],
       },
@@ -124,9 +144,9 @@ test("two independent profiles retain concurrent edits and converge after explic
       (
         await request(optionsPage, {
           type: "publication.resolve",
-          id: script.id,
-          revision: local.documents[0].revision,
           generation: status.generation,
+          scripts: [{ id: script.id, revision: local.documents[0].revision }],
+          preferences: [],
         })
       ).status
     ).toBe("resolved");

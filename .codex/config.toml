@@ -1,0 +1,10 @@
+[mcp_servers.user-js-css]
+command = "cmd"
+args = [
+    "/c",
+    "npx",
+    "-y",
+    "user-js-css-mcp@latest",
+    "--token=uXa_Gr2dqjCg_-LxFTc0YuydxSBzOfqo",
+    "--port=8767",
+]

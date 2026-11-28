@@ -6,12 +6,27 @@ import { readStoredUserscripts } from "../helpers/chrome-sync";
 import { format } from "prettier";
 import type { RepositorySnapshot } from "../../packages/shared/src/publication/contracts";
 
-const toasts = readFileSync(
+const TOAST_CONTAINER = "function getToastContainer() {";
+const example = readFileSync(
   new URL("../../examples/userscripts/toasts.ts", import.meta.url),
   "utf8"
-).replace(
-  "function _getToastContainer() {",
-  "function _getToastContainer( ){ "
+);
+if (!example.includes(TOAST_CONTAINER)) {
+  throw new Error(
+    `examples/userscripts/toasts.ts no longer contains "${TOAST_CONTAINER}"; update this regression.`
+  );
+}
+// Monaco only renders visible lines; the import stays at the top of the file.
+const VISIBLE_SNIPPET = "ToastLevel";
+if (!example.includes(VISIBLE_SNIPPET)) {
+  throw new Error(
+    `examples/userscripts/toasts.ts no longer contains "${VISIBLE_SNIPPET}"; update this regression.`
+  );
+}
+// Deliberately unformatted so format-on-save has work to do.
+const toasts = example.replace(
+  TOAST_CONTAINER,
+  "function getToastContainer( ){ "
 );
 
 for (const backend of ["legacy", "transactional"] as const) {
@@ -46,7 +61,7 @@ for (const backend of ["legacy", "transactional"] as const) {
       await optionsPage.reload();
       await new OptionsPage(optionsPage).waitForReady();
       const scripts = new ScriptsPage(optionsPage);
-      await scripts.selectScript(script.name, "_getToastContainer");
+      await scripts.selectScript(script.name, VISIBLE_SNIPPET);
       const editor = typescriptEditor(optionsPage);
       await editor.click();
       await optionsPage.keyboard.press("Control+Home");
@@ -85,7 +100,7 @@ for (const backend of ["legacy", "transactional"] as const) {
       expect(await storedSource()).toBe(expected);
       await optionsPage.reload();
       await new OptionsPage(optionsPage).waitForReady();
-      await scripts.selectScript(script.name, "_getToastContainer");
+      await scripts.selectScript(script.name, VISIBLE_SNIPPET);
       await expect(indicator).toBeHidden();
       expect(await storedSource()).toBe(expected);
     });

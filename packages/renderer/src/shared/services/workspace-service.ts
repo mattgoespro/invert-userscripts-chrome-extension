@@ -7,6 +7,7 @@ import {
   buildScriptFileUri,
   ensureTypescriptDefaults,
   registerModuleSpecifierCompletion,
+  registerStringCompletion,
   type SharedModuleSpecifierInfo,
   type WorkspaceFile,
   reconcileLanguageWorkspace,
@@ -27,7 +28,7 @@ import { projectWorkspace } from "./workspace-sync-plan";
  *   pane is always mounted; offscreen types panes are mounted only when they
  *   are modules (`import`/`export`), so adding or removing `export` remounts
  *   them on the next draft sync.
- * - Static package.json extra libs and owner-local declaration augmentations.
+ * - Static package.json extra libs and owner-local declarations.
  *   Adding exports to a pane enables external imports without removing its
  *   implicit names from the owning main module.
  * - CDN `@types` only for modules referenced by the active closure and dirty
@@ -60,6 +61,7 @@ export function startWorkspaceService(store: AppStore): () => void {
   const completionDisposable = registerModuleSpecifierCompletion(() =>
     selectModuleInfos(store.getState())
   );
+  const stringCompletionDisposable = registerStringCompletion();
   const codeActionsDisposable = registerBespokeCodeActions();
 
   let scheduled: ReturnType<typeof setTimeout> | null = null;
@@ -225,6 +227,7 @@ export function startWorkspaceService(store: AppStore): () => void {
     }
 
     completionDisposable.dispose();
+    stringCompletionDisposable.dispose();
     codeActionsDisposable.dispose();
     running = false;
   };

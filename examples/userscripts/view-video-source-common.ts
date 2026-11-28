@@ -1,3 +1,5 @@
+// @export-flags deepJS atStartJS isoJS
+
 import { retry } from "./dom-utils";
 import { createLogger } from "./logger";
 import {

@@ -9,9 +9,10 @@ To choose a different destination, run `pnpm export:examples <output.json>`.
 To import the examples into Invert IDE instead, run
 `pnpm export:examples --format invert`, which writes
 `temp/example-userscripts.invert.json` in the Invert transfer format, and
-import it from the Scripts page. Rules with the `shared` flag become shared
-modules named after their filename stem, example dependencies become shared
-imports, `atStartJS` runs before page load, and `<stem>.global.d.ts` supplies
+import it from the Scripts page. An example becomes a shared module named
+after its filename stem when another example imports it at runtime. Type-only
+imports are erased before dependency detection. Example dependencies are listed
+as shared imports, `atStartJS` runs before page load, and `<stem>.global.d.ts` supplies
 the type declarations. External libraries (rxjs, webfontloader) and
 `modules.d.ts` are not exported, so add those libraries as global modules in
 the Modules page. The exporter validates the file with the IDE's own import
@@ -25,8 +26,10 @@ files are not exported because the extension has no types.
 Rules use their filename stem as the name and a stable `r:example-<stem>` ID, so
 importing again updates them without touching your other rules. They start
 disabled with no URL patterns, so set the target pages before enabling injection.
-Flags and dependencies come from `RULE_SETTINGS` in the exporter; add an entry
-there when a new example needs more than the `shared` flag. The file has no
+The exporter infers local dependencies from runtime imports and sets the UJS
+`shared` flag on their targets. Use `// @export-flags deepJS atStartJS` or
+`// @export-libraries rxjs webfontloader` in an example to declare optional
+export settings. The file has no
 library content or settings. As of version 4.3.0, the extension downloads a
 library with no stored content when its service worker starts, and a rule that
 needs the library runs without it until then. If a library is new to your

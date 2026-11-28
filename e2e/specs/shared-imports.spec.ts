@@ -8,6 +8,7 @@ import {
   waitForTypescriptEditorText,
 } from "../helpers/monaco";
 import { OptionsPage, ScriptsPage } from "../page-objects";
+import { sendApplyScripts } from "../helpers/injection";
 
 /**
  * Shared-module IntelliSense must stay valid across script switches.
@@ -17,6 +18,101 @@ import { OptionsPage, ScriptsPage } from "../page-objects";
  */
 test.describe("Scripts — shared module imports", () => {
   test.describe.configure({ timeout: 45_000 });
+  test("injects userscripts with the same import without redeclaring page bindings", async ({
+    optionsPage,
+    extensionContext,
+    clearStorage,
+    seedStorage,
+  }) => {
+    const url = "https://shared-import.invert.test/";
+    const dependency = buildUserscript({
+      name: "Material Icons",
+      moduleName: "material-icons",
+      shared: true,
+      enabled: false,
+      code: {
+        source: {
+          typescript: [
+            "const data = document.documentElement.dataset;",
+            "data.moduleRuns = String(Number(data.moduleRuns ?? 0) + 1);",
+            'export function linkMaterialIcons() { return "module"; }',
+          ].join("\n"),
+          scss: "",
+        },
+        compiled: { javascript: "", css: "" },
+      },
+    });
+    const consumers = ["first", "second"].map((name) =>
+      buildUserscript({
+        name,
+        moduleName: "",
+        shared: false,
+        enabled: true,
+        runAt: "afterPageLoad",
+        urlPatterns: [url],
+        code: {
+          source: {
+            typescript: [
+              'import { linkMaterialIcons } from "scripts/material-icons/main";',
+              "const data = document.documentElement.dataset;",
+              `data.${name} = (data.${name} ?? "") + linkMaterialIcons();`,
+            ].join("\n"),
+            scss: "",
+          },
+          compiled: { javascript: "", css: "" },
+        },
+      })
+    );
+    await clearStorage(optionsPage);
+    await seedStorage(
+      optionsPage,
+      Object.fromEntries(
+        [dependency, ...consumers].map((script) => [
+          `userscript:${script.id}`,
+          script,
+        ])
+      )
+    );
+    await optionsPage.reload();
+    await new OptionsPage(optionsPage).waitForReady();
+
+    await extensionContext.route(url, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html><body><script>
+          const linkMaterialIcons = () => "page";
+          document.documentElement.dataset.page = linkMaterialIcons();
+        </script></body></html>`,
+      })
+    );
+    const content = await extensionContext.newPage();
+    const errors: string[] = [];
+    content.on("pageerror", (error) => errors.push(error.message));
+    await content.goto(url);
+    const html = content.locator("html");
+    await expect(html).toHaveAttribute("data-page", "page");
+    await expect(html).toHaveAttribute("data-module-runs", "1");
+    await expect
+      .poll(async () => ({
+        errors,
+        first: await html.getAttribute("data-first"),
+        second: await html.getAttribute("data-second"),
+      }))
+      .toEqual({ errors: [], first: "module", second: "module" });
+
+    await sendApplyScripts(
+      optionsPage,
+      consumers.map(({ id }) => id)
+    );
+    await expect(html).toHaveAttribute("data-first", "modulemodule");
+    await expect(html).toHaveAttribute("data-second", "modulemodule");
+    await expect(html).toHaveAttribute("data-module-runs", "1");
+    expect(await content.evaluate("linkMaterialIcons()")).toBe("page");
+    expect(await content.evaluate("typeof data")).toBe("undefined");
+    expect(errors).toEqual([]);
+    await content.close();
+  });
+
   test("consumer opens clean and stays clean across script switches", async ({
     optionsPage,
     clearStorage,

@@ -112,7 +112,7 @@ export function Popup() {
   return (
     <div className="flex h-full flex-col bg-surface-base">
       <RuntimeCapabilityNotice />
-      <div className="flex items-center justify-between gap-sm border-b border-border bg-surface-chrome px-md py-sm">
+      <div className="flex items-center justify-between gap-sm border-b border-border-subtle px-md py-sm">
         <div className="flex min-w-0 flex-col">
           <span className="font-heading text-[17px] leading-tight font-extrabold tracking-[-0.04em] text-foreground">
             Invert
@@ -149,7 +149,7 @@ export function Popup() {
                 : []),
             ]}
           />
-          <div className="border-t border-border px-md py-1.5">
+          <div className="border-t border-border-subtle px-md py-1.5">
             <Typography variant="caption" className="text-text-muted-strong">
               {matchingCount} script{matchingCount !== 1 ? "s" : ""} matching
             </Typography>
@@ -166,7 +166,7 @@ export function Popup() {
       )}
 
       {sitePattern && siteHost && (
-        <div className="border-t border-border bg-surface-chrome p-sm">
+        <div className="border-t border-border-subtle p-sm">
           <Button fullWidth onClick={onCreateForSite}>
             <PlusIcon size={14} aria-hidden />
             New script for {siteHost}

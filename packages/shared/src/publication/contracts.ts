@@ -1,3 +1,4 @@
+import type { ApplyFailure } from "../messages";
 import type {
   CompiledCodeEntry,
   EditorSettings,
@@ -31,6 +32,7 @@ export interface ApplyOutcome {
   removedTabCount: number;
   staleSkipCount: number;
   message?: string;
+  failures?: ApplyFailure[];
 }
 export interface DocumentWrite {
   /** Reserved for the internal legacy migration, never accepted over messaging. */

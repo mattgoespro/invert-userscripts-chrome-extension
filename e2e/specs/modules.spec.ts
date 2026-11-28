@@ -1,4 +1,4 @@
-import { test, expect, buildGlobalModule } from "../fixtures";
+import { test, expect, buildGlobalModule, buildUserscript } from "../fixtures";
 import { OptionsPage, ModulesPage } from "../page-objects";
 
 test.describe("Global Modules", () => {
@@ -110,6 +110,61 @@ test.describe("Global Modules", () => {
     const checkbox = card.locator("input[type='checkbox']");
     await expect(checkbox).not.toBeChecked();
   });
+});
+
+test("a pasted CDN URL prefills the dialog, and a module can be edited and traced to its script", async ({
+  optionsPage,
+  extensionContext,
+  clearStorage,
+  seedStorage,
+}) => {
+  await extensionContext.route("https://cdn.jsdelivr.net/npm/**", (route) =>
+    route.fulfill({ status: 200, body: "" })
+  );
+  const mod = buildGlobalModule({
+    name: "Edit me",
+    url: "https://unreachable.invert.test/lib.js",
+  });
+  const script = buildUserscript({
+    name: "Consumer",
+    globalModules: [mod.id],
+  });
+  await clearStorage(optionsPage);
+  await seedStorage(optionsPage, {
+    globalModules: { [mod.id]: mod },
+    ["userscript:" + script.id]: script,
+  });
+  await optionsPage.reload();
+  const options = new OptionsPage(optionsPage);
+  await options.waitForReady();
+  await options.clickTab("modules");
+  const modules = new ModulesPage(optionsPage);
+  const dialog = optionsPage.getByRole("dialog");
+
+  await optionsPage
+    .getByLabel("New module URL")
+    .fill("https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js");
+  await modules.addButton.click();
+  await expect(dialog.getByPlaceholder("e.g. Moment.js")).toHaveValue("lodash");
+  await dialog.getByRole("button", { name: "Add Module" }).click();
+  await expect(modules.moduleRow("lodash")).toContainText(
+    "4.17.21 · cdn.jsdelivr.net · Unused"
+  );
+
+  await modules.expandModule("Edit me");
+  await modules
+    .moduleRow("Edit me")
+    .getByRole("button", { name: "Edit Edit me" })
+    .click();
+  // The unchanged, unreachable URL doesn't block a rename.
+  await dialog.getByPlaceholder("e.g. Moment.js").fill("Renamed");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toHaveCount(0);
+  await modules
+    .moduleRow("Renamed")
+    .getByRole("button", { name: "Consumer" })
+    .click();
+  await expect(optionsPage.getByLabel("Filter scripts")).toBeVisible();
 });
 
 test("cancelling during URL validation doesn't add the module", async ({

@@ -377,7 +377,7 @@ export function ScriptDetailsPanel({
             onToggle={() => toggleSection("where")}
           >
             {showPatternSearch && (
-              <div className="flex h-8 items-center gap-1.5 rounded-default border border-border bg-surface-input px-2.5 focus-within:border-accent-border">
+              <div className="flex h-8 items-center gap-1.5 rounded-default border border-transparent bg-surface-input px-2.5 focus-within:border-accent-border">
                 <SearchIcon
                   size={13}
                   aria-hidden
@@ -486,7 +486,7 @@ export function ScriptDetailsPanel({
               </p>
             )}
 
-            <div className="mt-1 flex flex-col gap-1.5 rounded-default border border-border-subtle bg-surface-raised p-2.5">
+            <div className="mt-1 flex flex-col gap-1.5 rounded-default border border-border-subtle p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor={testUrlId}
@@ -497,7 +497,6 @@ export function ScriptDetailsPanel({
                 <Button
                   variant="link"
                   size="sm"
-                  className="px-0"
                   onClick={() => void checkOpenTabs()}
                 >
                   Check open tabs
@@ -509,7 +508,7 @@ export function ScriptDetailsPanel({
                 value={testUrl}
                 onChange={(event) => setTestUrl(event.target.value)}
                 placeholder="https://example.com/page"
-                className="h-8 w-full rounded-default border border-border bg-surface-input px-2.5 font-mono text-xs text-foreground outline-none placeholder:text-text-muted-faint focus:border-accent-border"
+                className="h-8 w-full rounded-default border border-transparent bg-surface-input px-2.5 font-mono text-xs text-foreground outline-none placeholder:text-text-muted-faint focus:border-accent-border"
               />
               {testResult && (
                 <p
@@ -631,7 +630,7 @@ export function ScriptDetailsPanel({
                 onChange={(event) =>
                   actions.updateModuleName(event.target.value)
                 }
-                className="h-8 w-full rounded-default border border-border bg-surface-input pr-9 pl-2.5 font-mono text-xs text-foreground outline-none placeholder:text-text-muted-faint focus:border-accent-border"
+                className="h-8 w-full rounded-default border border-transparent bg-surface-input pr-9 pl-2.5 font-mono text-xs text-foreground outline-none placeholder:text-text-muted-faint focus:border-accent-border"
               />
               <IconButton
                 icon={WandSparklesIcon}

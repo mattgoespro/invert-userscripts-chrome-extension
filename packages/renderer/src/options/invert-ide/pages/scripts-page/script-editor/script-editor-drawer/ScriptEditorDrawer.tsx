@@ -80,7 +80,7 @@ export function ScriptEditorDrawer({
   return (
     <TabList
       className="flex h-full flex-col overflow-hidden"
-      barClassName="shrink-0 h-9 gap-lg pl-md pr-xs bg-surface-panel border-b border-border"
+      barClassName="shrink-0 h-9 gap-lg pl-md pr-xs"
     >
       <Tab
         active={activeTab === "errors"}

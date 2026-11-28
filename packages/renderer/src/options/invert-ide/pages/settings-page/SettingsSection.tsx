@@ -12,7 +12,7 @@ export function SettingsSection({
   children,
 }: SettingsSectionProps) {
   return (
-    <div className="mb-(--section-gap) rounded-panel border border-border bg-surface-raised p-(--section-padding)">
+    <div className="border-b border-border-subtle py-(--section-padding)">
       <Typography variant="section-title">{title}</Typography>
       {description && (
         <Typography variant="body" className="mt-1 text-text-muted-strong">

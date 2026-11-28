@@ -6,7 +6,6 @@ import {
   type RepositoryRequest,
 } from "@shared/publication/client";
 import { useDriveSyncStatus } from "../../../hooks/useDriveSyncStatus";
-import type { DrivePreference } from "@shared/storage/drive-sync";
 
 export function DriveSyncPanel({
   className,
@@ -34,7 +33,7 @@ export function DriveSyncPanel({
       data-testid="drive-sync-panel"
       aria-busy={busy}
       className={clsx(
-        "flex flex-col gap-sm rounded-default border border-border bg-surface-base p-md text-base text-text-muted",
+        "flex flex-col gap-sm rounded-default border border-border-subtle p-md text-base text-text-muted",
         className
       )}
     >
@@ -126,41 +125,6 @@ export function DriveSyncPanel({
         preserve pending local edits and conflicting versions. Before
         uninstalling, wait for “Synced to Google Drive”.
       </p>
-      {status &&
-        Object.entries(status.conflicts).map(([kind, versions]) => (
-          <div
-            className="flex flex-col gap-sm border-t border-border pt-sm"
-            key={kind}
-          >
-            <p>Conflicting {kind} versions. Choose the value to keep:</p>
-            {versions.map((record) => (
-              <div key={record.revision} className="flex flex-col gap-sm">
-                {"value" in record && (
-                  <pre className="max-h-32 overflow-auto text-xs whitespace-pre-wrap">
-                    {JSON.stringify(record.value, null, 2)}
-                  </pre>
-                )}
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    void run({
-                      type: "publication.drive.resolve",
-                      kind: kind as DrivePreference,
-                      revision: record.revision,
-                      generation: status.generation,
-                    })
-                  }
-                >
-                  {status.current[kind as DrivePreference] === record.revision
-                    ? "Keep this browser’s value"
-                    : "Use this downloaded value"}
-                </Button>
-              </div>
-            ))}
-          </div>
-        ))}
       {error && (
         <p role="alert" className="text-error-accent">
           {error}

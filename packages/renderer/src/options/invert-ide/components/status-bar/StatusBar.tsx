@@ -44,7 +44,7 @@ export function StatusBar() {
   return (
     <footer
       aria-label="Status"
-      className="flex h-7 shrink-0 items-center gap-lg border-t border-border bg-surface-chrome px-md text-xs text-text-muted"
+      className="flex h-7 shrink-0 items-center gap-lg border-t border-border-subtle bg-surface-sunken px-md text-xs text-text-muted"
     >
       {showScript && (
         <>

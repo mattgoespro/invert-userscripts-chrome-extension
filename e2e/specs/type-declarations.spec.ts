@@ -2,6 +2,7 @@ import { type Page } from "@playwright/test";
 import { test, expect, buildUserscript } from "../fixtures";
 import {
   expectCannotFindName,
+  expandProblemsDrawer,
   expectNoEditorProblems,
   listQuickFixTitles,
   waitForTypescriptEditorText,
@@ -300,6 +301,150 @@ test.describe("Scripts — type declaration resolution", () => {
     await scripts.selectScript(prettyStringify.name, "prettyStringify");
     await expectNoEditorProblems(optionsPage);
   });
+
+  for (const pane of ["main", "types"] as const) {
+    test(`a ${pane} editor imports declarations from types only`, async ({
+      optionsPage,
+      clearStorage,
+      seedStorage,
+    }) => {
+      const exporter = buildPrettyStringify(
+        `export type PrettyStringifyOptions = {\n${prettyStringifyTypeBody}\n};`
+      );
+      exporter.code.source.typescript += "\nexport interface MainOnly {}";
+      const usage =
+        "type Local = PrettyStringifyOptions;\ntype Other = MainOnly;";
+      const logger = buildLogger({
+        typeDefinitions: pane === "types" ? usage : "",
+        typescript: pane === "main" ? usage : "void 0;",
+      });
+      await seedScripts(
+        optionsPage,
+        clearStorage,
+        seedStorage,
+        [exporter, logger],
+        logger
+      );
+      const options = new OptionsPage(optionsPage);
+      await options.waitForReady();
+      await options.waitForEditorReady();
+      await expectCannotFindName(optionsPage, "PrettyStringifyOptions");
+
+      const testId =
+        pane === "main" ? "typescript-source" : "typescript-definitions";
+      const importsOf = async (identifier: string): Promise<string[]> => {
+        const line = optionsPage
+          .locator(`[data-testid='${testId}'] .view-line`)
+          .filter({ hasText: identifier })
+          .first();
+        await line.getByText(identifier, { exact: true }).last().click();
+        await optionsPage.keyboard.press("Control+Period");
+        const widget = optionsPage.locator(".action-widget").last();
+        let titles: string[] = [];
+        try {
+          await expect(widget).toBeVisible({ timeout: 5_000 });
+          titles = await widget.locator(".monaco-list-row").allInnerTexts();
+        } catch {
+          // No code action at all.
+        }
+        await optionsPage.keyboard.press("Escape");
+        return titles.filter((title) => /import from/i.test(title));
+      };
+
+      await expect
+        .poll(() => importsOf("PrettyStringifyOptions"), { timeout: 25_000 })
+        .toEqual([
+          expect.stringMatching(/["']scripts\/pretty-stringify\/types["']/),
+        ]);
+      expect(await importsOf("MainOnly")).toEqual(
+        pane === "main"
+          ? [expect.stringMatching(/["']scripts\/pretty-stringify\/main["']/)]
+          : []
+      );
+    });
+
+    test(`a ${pane} editor rejects declarations imported from main`, async ({
+      optionsPage,
+      clearStorage,
+      seedStorage,
+    }) => {
+      const exporter = buildPrettyStringify(
+        `export type PrettyStringifyOptions = {\n${prettyStringifyTypeBody}\n};`
+      );
+      const usage =
+        'import { PrettyStringifyOptions } from "scripts/pretty-stringify/main";\ntype Local = PrettyStringifyOptions;';
+      const logger = buildLogger({
+        typeDefinitions: pane === "types" ? usage : "",
+        typescript: pane === "main" ? usage : "void 0;",
+      });
+      await seedScripts(
+        optionsPage,
+        clearStorage,
+        seedStorage,
+        [exporter, logger],
+        logger
+      );
+      const options = new OptionsPage(optionsPage);
+      await options.waitForReady();
+      await options.waitForEditorReady();
+      await expandProblemsDrawer(optionsPage);
+      await expect(optionsPage.getByTestId("output-drawer")).toContainText(
+        pane === "main" ? "no exported member" : "Cannot find module",
+        { timeout: 15_000 }
+      );
+    });
+  }
+
+  for (const pane of ["main", "types"] as const) {
+    test(`a ${pane} editor suggests helper type keys when a quote is typed`, async ({
+      optionsPage,
+      clearStorage,
+      seedStorage,
+    }) => {
+      const declaration =
+        "interface Options { first: 1; second: 2 }\ntype Local = ";
+      const logger = buildLogger({
+        typeDefinitions: pane === "types" ? declaration : "",
+        typescript: pane === "main" ? declaration : "void 0;",
+      });
+      await seedScripts(
+        optionsPage,
+        clearStorage,
+        seedStorage,
+        [logger],
+        logger
+      );
+      const options = new OptionsPage(optionsPage);
+      await options.waitForReady();
+      await options.waitForEditorReady();
+      const editor = optionsPage.getByTestId(
+        pane === "main" ? "typescript-source" : "typescript-definitions"
+      );
+      const { keyboard } = optionsPage;
+      const widget = optionsPage.locator(".suggest-widget.visible");
+      await editor.locator(".view-line").first().click();
+
+      for (const helper of ["Omit", "Pick"]) {
+        await keyboard.press("Control+End");
+        await keyboard.insertText(`${helper}<Options, `);
+        // Monaco skips auto-closing until inserted text is tokenized.
+        await optionsPage.waitForTimeout(1_500);
+        await keyboard.type('"');
+        await expect(widget).toContainText("first", { timeout: 15_000 });
+        await expect(widget).toContainText("second");
+        await keyboard.type("sec");
+        await keyboard.press("Enter");
+        await expect(editor.locator(".view-lines")).toContainText(
+          new RegExp(`${helper}<Options,\\s"second"`)
+        );
+        // Typing over the closing quote must not open suggestions.
+        await keyboard.type('"');
+        await optionsPage.waitForTimeout(500);
+        await expect(widget).toBeHidden();
+        await keyboard.insertText(`>;\ntype Next${helper} = `);
+      }
+    });
+  }
 
   test("adding export to an offscreen types pane enables auto-import", async ({
     optionsPage,

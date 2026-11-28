@@ -1,13 +1,13 @@
 import { cva } from "class-variance-authority";
 import clsx from "clsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 const selectToggleVariants = cva(
   "flex items-center gap-2 w-full py-2 px-3.5 h-(--input-height) rounded-default cursor-pointer text-base font-medium select-none transition-colors duration-150 focus-visible:outline-none focus-visible:border-accent-border focus-visible:shadow-[0_0_0_3px_var(--accent-subtle)]",
   {
     variants: {
       expanded: {
-        true: "bg-surface-raised border border-accent-border text-foreground shadow-[0_0_0_3px_var(--accent-subtle)]",
+        true: "bg-select-bg border border-accent-border text-foreground shadow-[0_0_0_3px_var(--accent-subtle)]",
         false:
           "bg-select-bg border border-select-border text-foreground hover:border-text-muted-faint",
       },
@@ -37,6 +37,8 @@ const selectOptionVariants = cva(
 export type SelectOption = {
   value: string;
   label?: string;
+  /** Decoration after the label, such as a palette. */
+  adornment?: ReactNode;
 };
 
 type SelectProps<T> = {
@@ -50,16 +52,21 @@ export function Select<T>({ label, options, value, onChange }: SelectProps<T>) {
   const [expanded, setExpanded] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
-  const selectedLabel =
-    options.find(
-      (o) =>
-        o.value === (typeof value === "string" ? value : JSON.stringify(value))
-    )?.label ??
-    options.find(
-      (o) =>
-        o.value === (typeof value === "string" ? value : JSON.stringify(value))
-    )?.value ??
-    String(value);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const stringValue = typeof value === "string" ? value : JSON.stringify(value);
+  const selected = options.find((option) => option.value === stringValue);
+
+  /** Open a long list at its selected option, without scrolling the page. */
+  useEffect(() => {
+    const list = listRef.current;
+    const option = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (expanded && list && option) {
+      list.scrollTop =
+        option.offsetTop - (list.clientHeight - option.offsetHeight) / 2;
+    }
+  }, [expanded]);
 
   /** Close when clicking outside */
   useEffect(() => {
@@ -83,6 +90,7 @@ export function Select<T>({ label, options, value, onChange }: SelectProps<T>) {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setExpanded(false);
+        toggleRef.current?.focus();
       }
     }
 
@@ -95,6 +103,7 @@ export function Select<T>({ label, options, value, onChange }: SelectProps<T>) {
   function handleSelect(optionValue: string) {
     onChange(optionValue as T);
     setExpanded(false);
+    toggleRef.current?.focus({ preventScroll: true });
   }
 
   /** Cycle through options with arrow keys while toggle is focused */
@@ -115,24 +124,36 @@ export function Select<T>({ label, options, value, onChange }: SelectProps<T>) {
     }
   }
 
-  const stringValue = typeof value === "string" ? value : JSON.stringify(value);
-
   return (
     <div className="relative flex flex-col gap-2" ref={wrapperRef}>
       {label && (
-        <label className="text-xs leading-none font-medium text-label-fg">
+        <label
+          id={`${id}-label`}
+          htmlFor={`${id}-toggle`}
+          className="text-xs leading-none font-medium text-label-fg"
+        >
           {label}
         </label>
       )}
       <button
+        ref={toggleRef}
+        id={`${id}-toggle`}
+        aria-labelledby={label ? `${id}-label ${id}-value` : undefined}
+        aria-haspopup="listbox"
+        aria-expanded={expanded}
+        aria-controls={expanded ? `${id}-list` : undefined}
         className={selectToggleVariants({ expanded })}
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
         onKeyDown={handleToggleKeyDown}
       >
-        <span className="flex-1 overflow-hidden text-left text-ellipsis whitespace-nowrap">
-          {selectedLabel}
+        <span
+          id={`${id}-value`}
+          className="flex-1 overflow-hidden text-left text-ellipsis whitespace-nowrap"
+        >
+          {selected?.label ?? selected?.value ?? String(value)}
         </span>
+        {selected?.adornment}
         <span
           className={clsx(
             "inline-flex shrink-0 text-[10px] text-text-muted-faint",
@@ -146,25 +167,35 @@ export function Select<T>({ label, options, value, onChange }: SelectProps<T>) {
 
       {expanded && (
         <div
+          ref={listRef}
           className={clsx(
-            "absolute top-[calc(100%+6px)] left-0 max-h-70 w-full min-w-45",
+            "absolute top-[calc(100%+6px)] left-0 max-h-[min(30rem,60vh)] w-full min-w-45",
             "flex flex-col gap-px rounded-default border border-border bg-surface-raised p-1",
-            "z-100 scrollbar-thin scrollbar-thumb-transparent scrollbar-track-transparent overflow-scroll hover:scrollbar-thumb-hover-overlay",
+            "z-100 scrollbar-thin scrollbar-thumb-transparent scrollbar-track-transparent overflow-x-hidden overflow-y-auto hover:scrollbar-thumb-hover-overlay",
             "shadow-(--popover-shadow)",
             "origin-top animate-select-reveal"
           )}
         >
-          <div>
+          <div
+            id={`${id}-list`}
+            role="listbox"
+            aria-labelledby={label ? `${id}-label` : undefined}
+          >
             {options.map((option) => (
               <button
                 key={option.value}
                 type="button"
+                role="option"
+                aria-selected={option.value === stringValue}
                 className={selectOptionVariants({
                   selected: option.value === stringValue,
                 })}
                 onClick={() => handleSelect(option.value)}
               >
-                {option.label ?? option.value}
+                <span className="min-w-0 flex-1 truncate">
+                  {option.label ?? option.value}
+                </span>
+                {option.adornment}
               </button>
             ))}
           </div>

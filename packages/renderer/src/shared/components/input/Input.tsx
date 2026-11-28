@@ -37,13 +37,15 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           className={clsx(
             "box-border w-full text-base leading-normal font-normal",
             "h-(--input-height) px-3 py-1.5 text-foreground",
-            "rounded-default border border-border bg-surface-input",
+            "rounded-default border bg-surface-input",
             "transition-colors duration-150",
             "placeholder:text-base placeholder:text-text-muted-faint",
             "hover:border-text-muted",
             "focus:border-accent-border focus:shadow-[0_0_0_3px_var(--accent-subtle)] focus:outline-none",
             "focus-visible:outline-none",
-            !valid && "border-danger placeholder:text-danger"
+            valid
+              ? "border-transparent"
+              : "border-danger placeholder:text-danger"
           )}
           onBlur={onBlur}
         />

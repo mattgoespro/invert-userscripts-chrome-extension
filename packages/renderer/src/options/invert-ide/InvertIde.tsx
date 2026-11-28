@@ -22,6 +22,10 @@ import {
   setActiveSidebarTab,
 } from "@/shared/store/slices/ui";
 import { startWorkspaceService } from "@/shared/services/workspace-service";
+import {
+  openWindowEditorHistory,
+  type WindowEditorHistory,
+} from "@/shared/services/editor-history-service";
 import { store } from "@/shared/store/store";
 import {
   restoreDraftRecovery,
@@ -99,6 +103,7 @@ export function InvertIde() {
   useEffect(() => {
     SassCompiler.initialize();
     initializeBuildWorker();
+    let history: WindowEditorHistory | undefined;
 
     return startIdeWorkspace({
       initialize: async () => {
@@ -110,12 +115,15 @@ export function InvertIde() {
           dispatch(loadSettings()).unwrap(),
           dispatch(loadModules()).unwrap(),
         ]);
-        await restoreDraftRecovery(store);
+        const recoveredDrafts = await restoreDraftRecovery(store);
+        history = await openWindowEditorHistory(store, recoveredDrafts);
       },
       attachWorkspace: () => {
+        const stopHistory = history?.start();
         const stopWorkspace = startWorkspaceService(store);
         const stopRecovery = startDraftRecovery(store);
         return () => {
+          stopHistory?.();
           stopRecovery();
           stopWorkspace();
         };

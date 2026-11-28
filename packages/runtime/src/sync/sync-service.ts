@@ -1,4 +1,5 @@
 import { findDuplicateModulePathScript } from "@shared/model";
+import { settleIdenticalCollisions } from "@shared/storage/conflict-resolution";
 import { LegacyChromeSyncStorage } from "@shared/storage/sync.storage";
 import { legacyDocumentRevision } from "@shared/storage/indexeddb/migration";
 import { serializeUserscript } from "@shared/storage/userscript-payload";
@@ -327,7 +328,7 @@ export async function ingestLegacySync(
     if (changed) {
       state.generation++;
     }
-    return { state, value: changed };
+    return { state, value: settleIdenticalCollisions(state) || changed };
   });
 }
 export async function ingestVerifiedSync(
@@ -470,6 +471,7 @@ export async function ingestVerifiedSync(
         state.generation++;
       }
     }
+    settleIdenticalCollisions(state);
     return { state, value: undefined };
   });
 }

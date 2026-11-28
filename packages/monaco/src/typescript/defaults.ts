@@ -208,9 +208,9 @@ const ambientTypeDefinitionEntries = new Map<
 >();
 
 /**
- * Reconciles owner-local declaration augmentations. The real `types.d.ts`
- * models retain public exports; these extra libs bind each pane's declarations
- * to its own main module, without publishing a workspace-wide global copy.
+ * Reconciles owner-local declarations. The real `types.d.ts` models retain
+ * public exports; the TypeScript worker binds these extra libs privately to
+ * their own main module (see `module-boundaries.ts`).
  */
 export function syncAmbientTypeDefinitionLibs(
   libs: AmbientTypeDefinitionLibInfo[]

@@ -55,7 +55,9 @@ export function registerModuleSpecifierCompletion(
 
       const suggestions = getModuleSpecifierSuggestions(
         typedPath,
-        getSharedModules()
+        getSharedModules(),
+        // A declarations editor may only import other declarations.
+        model.uri.path.endsWith("/types.d.ts") ? ["types"] : ["main", "types"]
       );
 
       return {

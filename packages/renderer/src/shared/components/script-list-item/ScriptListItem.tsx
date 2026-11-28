@@ -6,6 +6,8 @@ import {
   formatMatchingTabsToast,
 } from "@/shared/store/slices/userscripts/messaging";
 import { toggleUserscript } from "@/shared/store/slices/userscripts/thunks.crud";
+import { describeError } from "@/shared/utils/error-details";
+import type { ApplyFailure } from "@shared/messages";
 import { Userscript } from "@shared/model";
 import { selectProblemSummary } from "@/shared/store/slices/workspace";
 import { summarizeUrlPatterns } from "@/shared/utils/script-site";
@@ -29,6 +31,8 @@ type ToggleResult = {
   removedTabCount: number;
   applySuccess?: boolean;
   staleSkipCount?: number;
+  applyMessage?: string;
+  applyFailures?: ApplyFailure[];
 };
 
 type ThunkDispatch = {
@@ -91,17 +95,17 @@ export function ScriptListItem({
         success: payload.applySuccess !== false,
         appliedTabCount: payload.appliedTabCount,
         staleSkipCount: payload.staleSkipCount,
+        message: payload.applyMessage,
+        failures: payload.applyFailures,
       });
 
-      toast({
-        variant: feedback.variant,
-        message: feedback.message,
-      });
+      toast(feedback);
     } catch (error) {
       console.error("Failed to toggle userscript:", error);
       toast({
         variant: "error",
         message: "Failed to update script enabled state.",
+        details: describeError(error),
       });
     }
   };

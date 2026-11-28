@@ -19,14 +19,16 @@ function sessionId(): string {
   }
   return id;
 }
-export async function restoreDraftRecovery(store: AppStore): Promise<void> {
+export async function restoreDraftRecovery(
+  store: AppStore
+): Promise<Map<string, number>> {
   const all = await chrome.storage.local.get(null);
   const currentTab = await chrome.tabs.getCurrent();
   const candidates = Object.entries(all)
     .filter(([key]) => key.startsWith(prefix))
     .map(([key, value]) => ({ key, checkpoint: value as RecoveryCheckpoint }))
     .sort((a, b) => b.checkpoint.updatedAt - a.checkpoint.updatedAt);
-  const restored = new Set<string>();
+  const restored = new Map<string, number>();
   for (const { key, checkpoint } of candidates) {
     if (checkpoint.tabId && checkpoint.tabId !== currentTab?.id) {
       try {
@@ -52,7 +54,7 @@ export async function restoreDraftRecovery(store: AppStore): Promise<void> {
     if (restored.has(script.id)) {
       continue;
     }
-    restored.add(script.id);
+    restored.set(script.id, checkpoint.updatedAt);
     const saved = {
       ...script.code.source,
       typeDefinitions: script.typeDefinitions ?? "",
@@ -89,6 +91,7 @@ export async function restoreDraftRecovery(store: AppStore): Promise<void> {
       );
     }
   }
+  return restored;
 }
 export function startDraftRecovery(store: AppStore): () => void {
   const id = sessionId();

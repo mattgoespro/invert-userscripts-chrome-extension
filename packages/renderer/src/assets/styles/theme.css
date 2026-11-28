@@ -38,17 +38,15 @@
   --color-warning: var(--warning);
   --color-on-accent: var(--on-accent);
   --color-selected: var(--selected);
-  --color-selected-strong: var(--selected-strong);
 
   --color-foreground: var(--foreground);
   --color-border: var(--border);
   --color-border-subtle: var(--border-subtle);
 
-  --color-surface-chrome: var(--surface-chrome);
+  --color-surface-sunken: var(--surface-sunken);
   --color-surface-base: var(--surface-base);
   --color-surface-raised: var(--surface-raised);
   --color-surface-overlay: var(--surface-overlay);
-  --color-surface-panel: var(--surface-panel);
   --color-surface-input: var(--surface-input);
   --color-scrim: var(--scrim);
 

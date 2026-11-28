@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { Userscript } from "@shared/model";
 import { useAppDispatch } from "@/shared/store/hooks";
+import { describeError } from "@/shared/utils/error-details";
 import { useToast } from "@/shared/components/toast/ToastProvider";
 import {
   createKeyedDebouncer,
@@ -14,24 +15,6 @@ import {
 } from "@/shared/store/slices/userscripts/thunks.userscripts";
 
 const MODULE_NAME_DEBOUNCE_MS = 400;
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  if (
-    error &&
-    typeof error === "object" &&
-    "message" in error &&
-    typeof error.message === "string" &&
-    error.message
-  ) {
-    return error.message;
-  }
-
-  return "Failed to update script metadata.";
-}
 
 export interface ScriptMetadataActions {
   updateScript: (updates: Partial<Userscript>) => Promise<void>;
@@ -58,7 +41,8 @@ export function useScriptMetadataActions(
       } catch (error) {
         toast({
           variant: "error",
-          message: getErrorMessage(error),
+          message: "Failed to update the script.",
+          details: describeError(error),
         });
       }
     },

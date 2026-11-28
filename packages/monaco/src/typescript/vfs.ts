@@ -45,6 +45,13 @@ const workspaceOwnedUris = new Set<string>();
 
 /** One-shot detach listeners for models awaiting disposal. */
 const pendingDetachDisposals = new Map<string, monaco.IDisposable>();
+const replacingWorkspaceModels = new WeakSet<monaco.editor.ITextModel>();
+
+export function isReplacingWorkspaceModel(
+  model: monaco.editor.ITextModel
+): boolean {
+  return replacingWorkspaceModels.has(model);
+}
 
 function getExistingModel(uri: string): monaco.editor.ITextModel | null {
   const model = monaco.editor.getModel(monaco.Uri.parse(uri));
@@ -65,11 +72,16 @@ function replaceModelContents(
     return;
   }
 
-  model.pushEditOperations(
-    [],
-    [{ range: model.getFullModelRange(), text: contents }],
-    () => null
-  );
+  replacingWorkspaceModels.add(model);
+  try {
+    model.pushEditOperations(
+      [],
+      [{ range: model.getFullModelRange(), text: contents }],
+      () => null
+    );
+  } finally {
+    replacingWorkspaceModels.delete(model);
+  }
 }
 
 function createModel(

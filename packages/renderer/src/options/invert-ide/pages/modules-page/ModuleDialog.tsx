@@ -6,13 +6,16 @@ import { GlobalModule } from "@shared/model";
 import { uuid } from "@shared/utils";
 import clsx from "clsx";
 import { LoaderCircleIcon } from "lucide-react";
-import { validateCdnUrl, validateTypesUrl } from "../validate-module";
+import { validateCdnUrl, validateTypesUrl } from "./validate-module";
 
-type AddModuleDialogProps = {
-  open: boolean;
+interface ModuleDialogProps {
+  /** The module to edit; omit it to add one. */
+  module?: GlobalModule;
+  initialName?: string;
+  initialUrl?: string;
   onClose: () => void;
   onSubmit: (module: GlobalModule) => Promise<void>;
-};
+}
 
 type ValidationState = {
   validating: boolean;
@@ -21,25 +24,28 @@ type ValidationState = {
   submitError?: string;
 };
 
-function getSubmitErrorMessage(error: unknown): string {
+function getSubmitErrorMessage(error: unknown, action: string): string {
   const message =
     error && typeof error === "object" && "message" in error
       ? error.message
       : undefined;
   return typeof message === "string" && message
-    ? `Could not add this module: ${message}`
-    : "Could not add this module.";
+    ? `Could not ${action} this module: ${message}`
+    : `Could not ${action} this module.`;
 }
 
-export function AddModuleDialog({
-  open,
+/** Mounted while open, so its fields always start from the given module. */
+export function ModuleDialog({
+  module,
+  initialName = "",
+  initialUrl = "",
   onClose,
   onSubmit,
-}: AddModuleDialogProps) {
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [packageName, setPackageName] = useState("");
-  const [typeVersion, setTypeVersion] = useState("");
+}: ModuleDialogProps) {
+  const [name, setName] = useState(module?.name ?? initialName);
+  const [url, setUrl] = useState(module?.url ?? initialUrl);
+  const [packageName, setPackageName] = useState(module?.packageName ?? "");
+  const [typeVersion, setTypeVersion] = useState(module?.typeVersion ?? "");
   const [validation, setValidation] = useState<ValidationState>({
     validating: false,
   });
@@ -50,22 +56,13 @@ export function AddModuleDialog({
   // Once the add is on its way it can't be abandoned, so closing waits for it.
   const committingRef = useRef(false);
 
-  const resetForm = useCallback(() => {
-    setName("");
-    setUrl("");
-    setPackageName("");
-    setTypeVersion("");
-    setValidation({ validating: false });
-  }, []);
-
   const handleClose = useCallback(() => {
     if (committingRef.current) {
       return;
     }
     submitGenerationRef.current += 1;
-    resetForm();
     onClose();
-  }, [resetForm, onClose]);
+  }, [onClose]);
 
   const handleSubmit = useCallback(async () => {
     const trimmedName = name.trim();
@@ -80,8 +77,10 @@ export function AddModuleDialog({
     const generation = submitGenerationRef.current;
     setValidation({ validating: true });
 
-    // Validate CDN URL
-    const cdnError = await validateCdnUrl(trimmedUrl);
+    // An unchanged source was validated when it was saved; don't let it being
+    // unreachable now block other edits.
+    const cdnError =
+      trimmedUrl === module?.url ? undefined : await validateCdnUrl(trimmedUrl);
     if (generation !== submitGenerationRef.current) {
       return;
     }
@@ -92,7 +91,10 @@ export function AddModuleDialog({
 
     // Validate types if package name is provided
     let typesError: string | undefined;
-    if (trimmedPackageName) {
+    const typesChanged =
+      trimmedPackageName !== (module?.packageName ?? "") ||
+      typeVersion.trim() !== (module?.typeVersion ?? "");
+    if (trimmedPackageName && typesChanged) {
       typesError = await validateTypesUrl(
         trimmedPackageName,
         typeVersion.trim()
@@ -107,10 +109,10 @@ export function AddModuleDialog({
     }
 
     const newModule: GlobalModule = {
-      id: uuid(),
+      id: module?.id ?? uuid(),
       name: trimmedName,
       url: trimmedUrl,
-      enabled: true,
+      enabled: module?.enabled ?? true,
       ...(trimmedPackageName ? { packageName: trimmedPackageName } : {}),
       ...(typeVersion.trim() ? { typeVersion: typeVersion.trim() } : {}),
     };
@@ -118,17 +120,16 @@ export function AddModuleDialog({
     committingRef.current = true;
     try {
       await onSubmit(newModule);
-      resetForm();
     } catch (error) {
-      console.error("Failed to add module:", error);
+      console.error("Failed to save module:", error);
       setValidation({
         validating: false,
-        submitError: getSubmitErrorMessage(error),
+        submitError: getSubmitErrorMessage(error, module ? "save" : "add"),
       });
     } finally {
       committingRef.current = false;
     }
-  }, [name, url, packageName, typeVersion, resetForm, onSubmit]);
+  }, [name, url, packageName, typeVersion, module, onSubmit]);
 
   const hasErrors = !!(validation.cdnError || validation.typesError);
   const canSubmit =
@@ -136,9 +137,9 @@ export function AddModuleDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={handleClose}
-      title="Add Module"
+      title={module ? "Edit Module" : "Add Module"}
       minWidth="480px"
     >
       <div className="flex flex-col gap-lg">
@@ -205,7 +206,7 @@ export function AddModuleDialog({
         {hasErrors && (
           <div className="flex items-center gap-xs rounded-default border border-error-border bg-error-surface px-3 py-2">
             <span className="text-xs text-error-accent">
-              Fix the errors above to add this module.
+              Fix the errors above to {module ? "save" : "add"} this module.
             </span>
           </div>
         )}
@@ -232,7 +233,11 @@ export function AddModuleDialog({
             {validation.validating && (
               <LoaderCircleIcon size={14} className="animate-spin" />
             )}
-            {validation.validating ? "Validating..." : "Add Module"}
+            {validation.validating
+              ? "Validating..."
+              : module
+                ? "Save changes"
+                : "Add Module"}
           </Button>
         </div>
       </div>

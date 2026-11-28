@@ -33,16 +33,16 @@ export class SettingsPage {
     const exactRegex = new RegExp(
       `^${optionLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`
     );
-    await container.locator("button").filter({ hasText: exactRegex }).click();
+    await container
+      .getByRole("option")
+      .filter({ hasText: exactRegex })
+      .click();
   }
 
-  /** Change the app theme by clicking its card in the theme picker. */
+  /** Change the app theme. */
   async setAppTheme(displayName: string) {
-    await this.page
-      .getByRole("radiogroup", { name: "App theme" })
-      .getByRole("radio")
-      .filter({ has: this.page.getByText(displayName, { exact: true }) })
-      .click();
+    const container = this.getSelectContainer("App theme", 0);
+    await this.chooseSelectOption(container, displayName);
   }
 
   /** Change the Editor Theme. */

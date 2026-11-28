@@ -1,4 +1,11 @@
+import {
+  describeError,
+  getErrorMessage,
+  hintFor,
+  type ErrorDetail,
+} from "../../../utils/error-details";
 import type {
+  ApplyFailure,
   ApplyScriptsResponse,
   RuntimePortMessageEvent,
 } from "@shared/messages";
@@ -27,7 +34,7 @@ export async function sendApplyScriptsMessage(
     return response ?? EMPTY_APPLY_RESPONSE;
   } catch (error) {
     console.warn("Failed to send applyScripts message:", error);
-    return EMPTY_APPLY_RESPONSE;
+    return { ...EMPTY_APPLY_RESPONSE, message: getErrorMessage(error) };
   }
 }
 
@@ -49,7 +56,7 @@ export async function sendSetEnabledMessage(
     return response ?? EMPTY_APPLY_RESPONSE;
   } catch (error) {
     console.warn("Failed to send setEnabled message:", error);
-    return EMPTY_APPLY_RESPONSE;
+    return { ...EMPTY_APPLY_RESPONSE, message: getErrorMessage(error) };
   }
 }
 
@@ -73,17 +80,48 @@ export function formatStaleSkipToast(): string {
   return "Matching tabs were skipped until compiled output is current.";
 }
 
+export interface ApplyFeedback {
+  variant: "info" | "error";
+  message: string;
+  details?: ErrorDetail[];
+}
+
+/** Tabs that failed the same way share one entry. */
+function describeFailures(failures: ApplyFailure[]): ErrorDetail[] {
+  const groups = new Map<
+    string,
+    { step?: string; reason: string; pages: string[] }
+  >();
+  for (const { step, reason, page } of failures) {
+    const key = JSON.stringify([step, reason]);
+    const group = groups.get(key) ?? { step, reason, pages: [] };
+    if (!group.pages.includes(page)) {
+      group.pages.push(page);
+    }
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ step, reason, pages }) => ({
+    context: [step, pages.join(", ")].filter(Boolean).join(" on "),
+    reason,
+    hint: hintFor(reason),
+  }));
+}
+
 export function describeApplyResult(result: {
   success: boolean;
   appliedTabCount: number;
   staleSkipCount?: number;
   message?: string;
-}): { variant: "info" | "error"; message: string } {
+  failures?: ApplyFailure[];
+}): ApplyFeedback {
   if (!result.success) {
     return {
       variant: "error",
-      message:
-        result.message ?? formatApplyFailureToast(result.appliedTabCount),
+      message: formatApplyFailureToast(result.appliedTabCount),
+      details: [
+        ...(result.message ? describeError(result.message) : []),
+        ...describeFailures(result.failures ?? []),
+      ],
     };
   }
 

@@ -12,7 +12,7 @@ type PageHeaderProps = {
 
 /**
  * The title block at the top of each IDE page. The title row has a fixed height,
- * so the title sits in the same place on every page whatever its actions are.
+ * so the title sits at the same height on every page whatever its actions are.
  * Pages place it at the same inset: `px-md` and `pt-(--page-padding)`.
  */
 export function PageHeader({

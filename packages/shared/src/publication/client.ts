@@ -15,12 +15,6 @@ export type RepositoryRequest =
       value: import("../storage/global-state.storage").GlobalState;
     }
   | {
-      type: "publication.drive.resolve";
-      kind: import("../storage/drive-sync").DrivePreference;
-      revision: string;
-      generation: number;
-    }
-  | {
       type: "publication.legacyWrite";
       command: import("./legacy-mutation").LegacyMutation;
     }
@@ -29,13 +23,9 @@ export type RepositoryRequest =
   | { type: "publication.activate" }
   | { type: "publication.status" }
   | { type: "publication.operationStatus"; requestId: string }
-  | {
+  | ({
       type: "publication.resolve";
-      id: string;
-      revision: string;
-      generation: number;
-      discard?: boolean;
-    }
+    } & import("../storage/conflict-resolution").ConflictResolution)
   | { type: "publication.enableVerifiedSync" }
   | { type: "publication.retrySync" };
 type Transport = (request: RepositoryRequest) => Promise<unknown>;

@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useState } from "react";
 import { uuid } from "@shared/utils";
 import { ToastContainer } from "./ToastContainer";
+import { addToast } from "./toast-queue";
 import type { ToastItem, ToastOptions } from "./model";
 
-const MAX_TOASTS = 5;
 const DEFAULT_DURATION = 5000;
 
 type ToastContextValue = {
@@ -26,15 +26,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       id,
       variant: options.variant,
       message: options.message,
-      duration: options.duration ?? DEFAULT_DURATION,
+      details: options.details ?? [],
+      duration:
+        options.duration ??
+        (options.variant === "error" ? 0 : DEFAULT_DURATION),
       dismissible: options.dismissible ?? true,
     };
 
-    setToasts((prev) => {
-      const next = [...prev, item];
-      // Drop the oldest toasts if we exceed the cap
-      return next.length > MAX_TOASTS ? next.slice(-MAX_TOASTS) : next;
-    });
+    setToasts((prev) => addToast(prev, item));
 
     return id;
   }, []);

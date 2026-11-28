@@ -17,12 +17,12 @@ export function EditorPaneHeader({
   focused,
 }: EditorPaneHeaderProps) {
   return (
-    <div className="flex h-8 shrink-0 items-stretch border-b border-border-subtle bg-surface-panel select-none">
+    <div className="flex h-8 shrink-0 items-stretch select-none">
       <div
         className={clsx(
           "flex items-center gap-2 border-b-2 px-md",
           focused
-            ? "border-b-accent bg-surface-base text-foreground"
+            ? "border-b-accent text-foreground"
             : "border-b-transparent text-text-muted"
         )}
         title={description}

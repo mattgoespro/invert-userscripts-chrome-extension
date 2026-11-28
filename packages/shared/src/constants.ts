@@ -12,7 +12,7 @@ export interface AppThemeDefinition {
   displayName: string;
   description: string;
   family: AppThemeFamily;
-  /** Representative colors for theme pickers: chrome, raised surface, selection, accent. */
+  /** Representative colors for theme pickers: sunken, base and raised surfaces, accent. */
   swatches: [string, string, string, string];
 }
 
@@ -24,77 +24,77 @@ export const AppThemes: AppThemeDefinition[] = [
     displayName: "Matte Grey",
     description: "Neutral grey with an amber signal",
     family: "Matte Grey",
-    swatches: ["#1c1c1c", "#222222", "#6e6e6e", "#e0a85a"],
+    swatches: ["#101010", "#171717", "#1f1f1f", "#ffb000"],
   },
   {
     name: "obsidian",
     displayName: "Obsidian",
     description: "Volcanic glass with a molten gold signal",
     family: "Obsidian",
-    swatches: ["#0e0e0e", "#141414", "#4e7a66", "#e2a555"],
+    swatches: ["#040404", "#0a0a0a", "#141414", "#ffc400"],
   },
   {
     name: "obsidian-deep",
     displayName: "Obsidian Deep",
-    description: "Volcanic glass, dimmed, with muted gold",
+    description: "Volcanic glass, dimmed, with deep gold",
     family: "Obsidian",
-    swatches: ["#0e0e0e", "#141414", "#47695c", "#cc9650"],
+    swatches: ["#040404", "#0a0a0a", "#141414", "#d99a1c"],
   },
   {
     name: "obsidian-ember",
     displayName: "Obsidian Ember",
     description: "Volcanic glass with a lava signal",
     family: "Obsidian",
-    swatches: ["#0e0e0e", "#141414", "#8a5640", "#f07a4e"],
+    swatches: ["#040404", "#0a0a0a", "#141414", "#ff5a2b"],
   },
   {
     name: "obsidian-frost",
     displayName: "Obsidian Frost",
     description: "Volcanic glass with an ice signal",
     family: "Obsidian",
-    swatches: ["#0e0e0e", "#141414", "#4a7598", "#9ccbf0"],
+    swatches: ["#040404", "#0a0a0a", "#141414", "#62c4ff"],
   },
   {
     name: "graphite",
     displayName: "Graphite",
     description: "Pencil lead with a highlighter signal",
     family: "Graphite",
-    swatches: ["#18191a", "#1e1f21", "#5b646d", "#e8d25a"],
+    swatches: ["#181818", "#202020", "#292929", "#f4ee2a"],
   },
   {
     name: "graphite-warm",
     displayName: "Graphite Warm",
     description: "Pencil lead with a brass signal",
     family: "Graphite",
-    swatches: ["#18191a", "#1e1f21", "#8c7350", "#d9a441"],
+    swatches: ["#181818", "#202020", "#292929", "#e0ab3c"],
   },
   {
     name: "graphite-dusk",
     displayName: "Graphite Dusk",
     description: "Pencil lead with a lilac signal",
     family: "Graphite",
-    swatches: ["#18191a", "#1e1f21", "#7466b0", "#b69cf2"],
+    swatches: ["#181818", "#202020", "#292929", "#b48cff"],
   },
   {
     name: "graphite-ember",
     displayName: "Graphite Ember",
     description: "Pencil lead with an ember signal",
     family: "Graphite",
-    swatches: ["#18191a", "#1e1f21", "#8f5e44", "#f08a4b"],
+    swatches: ["#181818", "#202020", "#292929", "#ff8c2e"],
   },
   {
     name: "basalt",
     displayName: "Basalt",
     description: "Cooled lava stone with an ember signal",
     family: "Basalt",
-    swatches: ["#161718", "#1c1d1f", "#8a5f48", "#d6764c"],
+    swatches: ["#141414", "#1b1b1b", "#242424", "#f9774e"],
   },
   {
     name: "carbon",
     displayName: "Carbon",
     description: "Woven fibre with an electric cyan signal",
     family: "Carbon",
-    swatches: ["#131416", "#191a1d", "#2f7f8f", "#4fd6e8"],
+    swatches: ["#0b0b0b", "#111111", "#1a1a1a", "#00dcff"],
   },
 ];
 

@@ -32,7 +32,7 @@ export function Sidebar({
   return (
     <nav
       aria-label="Main"
-      className="relative flex w-44 shrink-0 flex-col gap-0.5 border-r border-border bg-surface-chrome px-2 pt-md pb-sm max-[1360px]:w-14"
+      className="relative flex w-44 shrink-0 flex-col gap-0.5 border-r border-border-subtle bg-surface-sunken px-2 pt-md pb-sm max-[1360px]:w-14"
     >
       <div className="flex px-2.5 pb-md select-none max-[1360px]:justify-center max-[1360px]:px-0">
         <InvertLogo size={26} />

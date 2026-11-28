@@ -12,7 +12,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
   }
 
   return (
-    <div className="bottom-xl right-xl gap-sm pointer-events-none fixed z-9999 flex flex-col">
+    <div className="pointer-events-none fixed right-xl bottom-xl z-9999 flex scrollbar-thin max-h-[calc(100dvh-2*var(--spacing-xl))] flex-col gap-sm overflow-x-hidden overflow-y-auto p-px">
       {toasts.map((item) => (
         <Toast key={item.id} toast={item} onDismiss={onDismiss} />
       ))}

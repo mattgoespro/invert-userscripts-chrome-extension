@@ -16,7 +16,7 @@ test("action buttons use compact presets and match adjacent inputs", async ({
   });
   await expect(add).toHaveCSS("height", "32px");
   await expect(add).toHaveCSS("font-size", "13px");
-  await expect(add).toHaveAttribute("type", "button");
+  await expect(add).toHaveAttribute("type", "submit");
   await add.click();
   const dialog = optionsPage.getByRole("dialog");
   const close = dialog.getByRole("button", {

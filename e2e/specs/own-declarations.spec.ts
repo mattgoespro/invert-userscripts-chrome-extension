@@ -1,12 +1,80 @@
 import { test, expect, buildUserscript } from "../fixtures";
 import { OptionsPage, ScriptsPage } from "../page-objects";
 import {
+  expandProblemsDrawer,
   expectNoEditorProblems,
   saveMonacoEditor,
   waitForTypeDefinitionsEditorText,
 } from "../helpers/monaco";
 import type { RepositorySnapshot } from "../../packages/shared/src/publication/contracts";
 import { readStoredUserscripts } from "../helpers/chrome-sync";
+
+test("types editor warns about global declarations and removes the selected block", async ({
+  optionsPage,
+  clearStorage,
+  seedStorage,
+}) => {
+  const warning = "Global declarations are not supported.";
+  const script = buildUserscript({
+    name: "Global declarations probe",
+    typeDefinitions: [
+      "export type Keep = string;",
+      "declare /* annotation */ global {",
+      "  interface RemoveMe { value: { nested: string } }",
+      "}",
+      "declare global { interface KeepUntilFixed {} }",
+      "export type Example = 'declare global {}';",
+    ].join("\n"),
+    code: {
+      source: { typescript: "// declare global {}\nvoid 0;", scss: "" },
+      compiled: { javascript: "", css: "" },
+    },
+  });
+  await clearStorage(optionsPage);
+  await seedStorage(optionsPage, {
+    [`userscript:${script.id}`]: script,
+    globalState: { activeSidebarTab: "scripts", selectedScriptId: script.id },
+    editorSettings: { autoFormat: false },
+  });
+  await optionsPage.reload();
+
+  const options = new OptionsPage(optionsPage);
+  await options.waitForReady();
+  await options.waitForEditorReady();
+  await expandProblemsDrawer(optionsPage);
+  const drawer = optionsPage.getByTestId("output-drawer");
+  await expect(drawer.getByText(warning)).toHaveCount(2);
+
+  const types = optionsPage.getByTestId("typescript-definitions");
+  const firstBlock = types
+    .locator(".view-line")
+    .filter({ hasText: "annotation" });
+  await firstBlock.click();
+  await optionsPage.keyboard.press("Control+Period");
+  const actions = optionsPage.locator(".action-widget");
+  await expect(actions.locator(".monaco-list-row.focused")).toContainText(
+    "Remove global declaration"
+  );
+  await optionsPage.keyboard.press("Enter");
+
+  await expect(drawer.getByText(warning)).toHaveCount(1);
+  await saveMonacoEditor(optionsPage, "typescript-definitions");
+  await expect
+    .poll(
+      async () =>
+        (await readStoredUserscripts(optionsPage)).find(
+          ({ id }) => id === script.id
+        )?.typeDefinitions
+    )
+    .toBe(
+      [
+        "export type Keep = string;",
+        "",
+        "declare global { interface KeepUntilFixed {} }",
+        "export type Example = 'declare global {}';",
+      ].join("\n")
+    );
+});
 
 const declarations = [
   "type T<V = number> = { value: V };",

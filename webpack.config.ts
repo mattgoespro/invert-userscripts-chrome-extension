@@ -165,7 +165,23 @@ export default (
         chunks: ["options"],
       }),
       new MonacoEditorWebpackPlugin({
-        languages: ["typescript", "scss", "javascript", "css"],
+        languages: ["scss", "javascript", "css"],
+        customLanguages: [
+          {
+            // Monaco's TypeScript language with the userscript worker.
+            label: "typescript",
+            entry: [
+              "vs/basic-languages/typescript/typescript.contribution",
+              "vs/language/typescript/monaco.contribution",
+            ],
+            worker: {
+              id: "vs/language/typescript/tsWorker",
+              // The plugin resolves entries relative to monaco-editor/esm.
+              entry:
+                "../../../packages/monaco/src/typescript/typescript-worker.ts",
+            },
+          },
+        ],
         filename: "monaco-editor/workers/[name].worker.js",
         globalAPI: true,
         monacoEditorPath: path.resolve(
