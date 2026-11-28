@@ -3,6 +3,7 @@ import type { Executable } from "./executables.ts";
 import {
   captureTail,
   COMPLETION_TIMEOUT_MS,
+  exceedsSuggestionLines,
   looksLikeAuthFailure,
   parseJson,
   readLines,
@@ -15,15 +16,30 @@ import {
 /** Running sessions kept ready, so a request never waits for CLI start-up. */
 const WARM_SESSIONS = 2;
 const MAX_SESSIONS = 3;
-/** A session's history grows with each turn; replace it after this many. */
+/**
+ * A session keeps its earlier turns: they show the model its own short
+ * answers, which stops Haiku from thinking for seconds on a third of fresh
+ * prompts. History grows with each turn, so replace the session after this
+ * many.
+ */
 const TURNS_PER_SESSION = 8;
+
+/**
+ * Claude Code's environment. Turning off non-essential traffic drops the
+ * model call behind each turn's post-turn summary, which otherwise keeps the
+ * session busy for about 2.7 seconds after every answer.
+ */
+const SESSION_ENV = {
+  ...process.env,
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+};
 
 interface ActiveRequest {
   id: string;
   started: number;
   firstTokenMs: number | null;
   text: string;
-  /** Resolved at `message_stop`, before the slower `result` event. */
+  /** Resolved at `message_stop` or the line cap, before the `result` event. */
   settled: boolean;
   resolve: (outcome: CompletionOutcome) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -35,6 +51,9 @@ interface Session {
   /** Busy from the user message until the turn's `result` event. */
   busy: boolean;
   request: ActiveRequest | null;
+  /** An interrupt was sent for the current turn. */
+  interrupted: boolean;
+  nextControlId: number;
   stderr: () => string;
 }
 
@@ -77,7 +96,9 @@ export function interpretClaudeEvent(
 /**
  * Claude Code in print mode with stream-json input: each process stays
  * running and answers one user message per turn. Tools, MCP servers, settings
- * and session files are all off, and the process runs in an empty folder.
+ * and session files are all off, and the process runs in an empty folder. A
+ * cancelled or over-long answer is interrupted rather than killed, so the
+ * process stays warm.
  */
 export class ClaudeProvider implements CliProvider {
   private sessions: Session[] = [];
@@ -98,7 +119,6 @@ export class ClaudeProvider implements CliProvider {
 
   complete(id: string, job: CompletionJob): Promise<CompletionOutcome> {
     this.configure(job);
-    this.fillPool();
     const session =
       this.sessions.find((candidate) => !candidate.busy) ??
       (this.sessions.length < MAX_SESSIONS ? this.spawnSession() : null);
@@ -110,7 +130,7 @@ export class ClaudeProvider implements CliProvider {
       });
     }
 
-    return new Promise((resolve) => {
+    const outcome = new Promise<CompletionOutcome>((resolve) => {
       const request: ActiveRequest = {
         id,
         started: Date.now(),
@@ -125,10 +145,12 @@ export class ClaudeProvider implements CliProvider {
             message: "Claude Code timed out.",
           });
           this.killSession(session);
+          this.fillPool();
         }, COMPLETION_TIMEOUT_MS),
       };
       session.busy = true;
       session.request = request;
+      session.interrupted = false;
       session.process.stdin.write(
         JSON.stringify({
           type: "user",
@@ -136,6 +158,9 @@ export class ClaudeProvider implements CliProvider {
         }) + "\n"
       );
     });
+    // Start a replacement while this session answers.
+    this.fillPool();
+    return outcome;
   }
 
   cancel(id: string): void {
@@ -145,9 +170,7 @@ export class ClaudeProvider implements CliProvider {
     if (session?.request && !session.request.settled) {
       clearTimeout(session.request.timer);
       session.request.settled = true;
-      // The turn cannot be stopped mid-stream; replace the session instead.
-      this.killSession(session);
-      this.fillPool();
+      this.interrupt(session);
     }
   }
 
@@ -214,13 +237,20 @@ export class ClaudeProvider implements CliProvider {
         "--system-prompt",
         job.system,
       ],
-      { cwd: this.cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }
+      {
+        cwd: this.cwd,
+        env: SESSION_ENV,
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "pipe"],
+      }
     );
     const session: Session = {
       process: child,
       turns: 0,
       busy: false,
       request: null,
+      interrupted: false,
+      nextControlId: 1,
       stderr: captureTail(child.stderr),
     };
     readLines(child.stdout, (line) => {
@@ -239,20 +269,27 @@ export class ClaudeProvider implements CliProvider {
 
   private handleEvent(session: Session, event: Record<string, unknown>): void {
     const action = interpretClaudeEvent(event);
+    // A killed session can still flush output; it must not refill the pool.
+    if (!action || !this.sessions.includes(session)) {
+      return;
+    }
     const request = session.request;
-    if (!action || !request) {
+    if (!request) {
       return;
     }
     if (action.kind === "text") {
+      if (request.settled) {
+        return;
+      }
       request.firstTokenMs ??= Date.now() - request.started;
       request.text += action.text;
+      if (exceedsSuggestionLines(request.text)) {
+        // The IDE keeps only the first lines; stop paying for the rest.
+        this.finish(session, this.resultOf(request));
+        this.interrupt(session);
+      }
     } else if (action.kind === "message-stop") {
-      this.finish(session, {
-        type: "result",
-        text: request.text,
-        firstTokenMs: request.firstTokenMs,
-        totalMs: Date.now() - request.started,
-      });
+      this.finish(session, this.resultOf(request));
     } else {
       if (!request.settled) {
         const message =
@@ -265,12 +302,7 @@ export class ClaudeProvider implements CliProvider {
                 kind: looksLikeAuthFailure(message) ? "auth" : "error",
                 message,
               }
-            : {
-                type: "result",
-                text: action.result,
-                firstTokenMs: request.firstTokenMs,
-                totalMs: Date.now() - request.started,
-              }
+            : { ...this.resultOf(request), text: action.result }
         );
       }
       session.request = null;
@@ -281,6 +313,32 @@ export class ClaudeProvider implements CliProvider {
       }
       this.fillPool();
     }
+  }
+
+  private resultOf(
+    request: ActiveRequest
+  ): Extract<CompletionOutcome, { type: "result" }> {
+    return {
+      type: "result",
+      text: request.text,
+      firstTokenMs: request.firstTokenMs,
+      totalMs: Date.now() - request.started,
+    };
+  }
+
+  /** Ends the running turn early; its `result` event follows within ms. */
+  private interrupt(session: Session): void {
+    if (session.interrupted) {
+      return;
+    }
+    session.interrupted = true;
+    session.process.stdin.write(
+      JSON.stringify({
+        type: "control_request",
+        request_id: `interrupt-${session.nextControlId++}`,
+        request: { subtype: "interrupt" },
+      }) + "\n"
+    );
   }
 
   private finish(session: Session, outcome: CompletionOutcome): void {

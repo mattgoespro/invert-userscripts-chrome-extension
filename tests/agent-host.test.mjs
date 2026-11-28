@@ -8,7 +8,14 @@ import {
 import { parseHostRequest } from "../packages/agent-host/src/validate.ts";
 import { latestCursorVersion } from "../packages/agent-host/src/executables.ts";
 import { cursorModelId } from "../packages/agent-host/src/cursor.ts";
-import { interpretClaudeEvent } from "../packages/agent-host/src/claude.ts";
+import {
+  ClaudeProvider,
+  interpretClaudeEvent,
+} from "../packages/agent-host/src/claude.ts";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 test("frames round-trip, including split and joined chunks", () => {
   const first = encodeFrame({ type: "hello", id: "1" });
@@ -136,4 +143,115 @@ test("parseHostRequest accepts warm requests and validates them like completions
   assert.deepEqual(parseHostRequest(warm), warm);
   assert.equal(parseHostRequest({ ...warm, provider: "codex" }), null);
   assert.equal(parseHostRequest({ ...warm, system: "x".repeat(40_000) }), null);
+});
+
+const fakeClaude = fileURLToPath(
+  new URL("./helpers/fake-claude-cli.mjs", import.meta.url)
+);
+
+/** A ClaudeProvider driving the fake CLI, and the fake's event log. */
+function fakeClaudeProvider() {
+  const logFile = path.join(
+    os.tmpdir(),
+    `fake-claude-${process.pid}-${Math.random().toString(36).slice(2)}.log`
+  );
+  writeFileSync(logFile, "");
+  const provider = new ClaudeProvider(
+    { command: process.execPath, args: [fakeClaude, logFile] },
+    os.tmpdir()
+  );
+  const entries = () =>
+    readFileSync(logFile, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+  const waitFor = async (predicate) => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      if (predicate(entries())) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail(`fake CLI log never matched: ${JSON.stringify(entries())}`);
+  };
+  const cleanup = () => {
+    provider.dispose();
+    rmSync(logFile, { force: true });
+  };
+  return { provider, entries, waitFor, cleanup };
+}
+
+const job = (prompt) => ({
+  model: "claude-haiku-5-5",
+  reasoning: "low",
+  system: "s",
+  prompt,
+});
+const spawnCount = (log) =>
+  log.filter((entry) => entry.kind === "spawn").length;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+test("Claude sessions run without non-essential traffic and are reused", async () => {
+  const { provider, entries, cleanup } = fakeClaudeProvider();
+  try {
+    for (let turn = 1; turn <= 5; turn++) {
+      const outcome = await provider.complete(`r${turn}`, job("short"));
+      assert.equal(outcome.type, "result");
+      assert.equal(outcome.text, "done()");
+      await settle();
+    }
+    const log = entries();
+    assert.ok(spawnCount(log) <= 3, `spawned ${spawnCount(log)} processes`);
+    assert.ok(
+      log
+        .filter((entry) => entry.kind === "spawn")
+        .every((entry) => entry.nonessential === "1")
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("long Claude answers settle at the line cap and the turn is interrupted", async () => {
+  const { provider, entries, waitFor, cleanup } = fakeClaudeProvider();
+  try {
+    const outcome = await provider.complete("long", job("LONG"));
+    assert.equal(outcome.type, "result");
+    assert.equal(outcome.text.split("\n").length, 9);
+    await waitFor((log) => log.some((entry) => entry.kind === "interrupt"));
+    await settle();
+    const next = await provider.complete("after", job("short"));
+    assert.equal(next.text, "done()");
+    assert.ok(spawnCount(entries()) <= 3);
+  } finally {
+    cleanup();
+  }
+});
+
+test("cancelling a Claude suggestion interrupts the turn and keeps the process", async () => {
+  const { provider, entries, waitFor, cleanup } = fakeClaudeProvider();
+  try {
+    let settled = false;
+    void provider.complete("cancelled", job("LONG text")).then(() => {
+      settled = true;
+    });
+    await waitFor((log) => log.some((entry) => entry.content === "LONG text"));
+    provider.cancel("cancelled");
+    await waitFor((log) => log.some((entry) => entry.kind === "interrupt"));
+    await settle();
+    const pid = entries().find((entry) => entry.content === "LONG text").pid;
+    for (let turn = 1; turn <= 3; turn++) {
+      const outcome = await provider.complete(`n${turn}`, job("short"));
+      assert.equal(outcome.text, "done()");
+      await settle();
+    }
+    const log = entries();
+    assert.ok(spawnCount(log) <= 3);
+    assert.ok(
+      log.some((entry) => entry.pid === pid && entry.content === "short")
+    );
+    assert.equal(settled, false);
+  } finally {
+    cleanup();
+  }
 });

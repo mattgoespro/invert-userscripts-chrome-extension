@@ -37,6 +37,17 @@ export interface CliProvider {
   dispose(): void;
 }
 
+/**
+ * Mirrors MAX_SUGGESTION_LINES in the IDE, which keeps only this many lines
+ * of a suggestion.
+ */
+export const MAX_SUGGESTION_LINES = 8;
+
+/** True once `text` has started a line past the IDE's suggestion limit. */
+export function exceedsSuggestionLines(text: string): boolean {
+  return text.split("\n").length > MAX_SUGGESTION_LINES;
+}
+
 /** A request gets this long before the host gives up on the CLI. */
 export const COMPLETION_TIMEOUT_MS = 60_000;
 
