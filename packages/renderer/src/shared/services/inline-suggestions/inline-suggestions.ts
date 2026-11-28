@@ -17,7 +17,10 @@ import {
   type RelatedTypes,
   type SuggestionContext,
 } from "./suggestion-context";
-import { SUGGESTION_SYSTEM_PROMPT } from "./suggestion-prompt";
+import {
+  extractInsertion,
+  SUGGESTION_SYSTEM_PROMPT,
+} from "./suggestion-prompt";
 import { setSuggestionStatus } from "./suggestion-status";
 
 /** Monaco waits this long after typing before it asks the provider. */
@@ -271,7 +274,11 @@ export function registerInlineSuggestions(store: AppStore): monaco.IDisposable {
           firstTokenMs: result.firstTokenMs,
           totalMs: result.totalMs,
         });
-        const suggestion = cleanSuggestion(result.text, prefix, suffix);
+        const insertion = extractInsertion(result.text);
+        const suggestion =
+          insertion === null
+            ? null
+            : cleanSuggestion(insertion, prefix, suffix);
         if (!suggestion || token.isCancellationRequested) {
           return NO_ITEMS;
         }

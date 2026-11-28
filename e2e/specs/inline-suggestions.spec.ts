@@ -115,7 +115,7 @@ test.describe("Inline suggestions", () => {
     await installFakeHost(
       optionsPage,
       8000,
-      '(span: HTMLSpanElement): void {\n  span.style.color = "white";\n}'
+      '<insert>(span: HTMLSpanElement): void {\n  span.style.color = "white";\n}</insert>'
     );
     await optionsPage.reload();
     await new OptionsPage(optionsPage).waitForReady();

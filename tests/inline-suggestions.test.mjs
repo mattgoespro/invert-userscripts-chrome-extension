@@ -11,6 +11,7 @@ import {
 } from "../packages/renderer/src/shared/services/inline-suggestions/anthropic-request.ts";
 import { cleanSuggestion } from "../packages/renderer/src/shared/services/inline-suggestions/clean-suggestion.ts";
 import { SuggestionCache } from "../packages/renderer/src/shared/services/inline-suggestions/suggestion-cache.ts";
+import { extractInsertion } from "../packages/renderer/src/shared/services/inline-suggestions/suggestion-prompt.ts";
 import {
   capRelatedTypes,
   extractScriptImports,
@@ -263,5 +264,38 @@ test("the OpenAI request uses GPT-6.2 Sol, the shared prompt and no storage", as
   assert.match(
     request.input,
     /<code_before_cursor>const x =<\/code_before_cursor>/
+  );
+});
+
+test("extractInsertion keeps only the insert element's content", () => {
+  assert.equal(extractInsertion("<insert>a + b;</insert>"), "a + b;");
+  assert.equal(extractInsertion("<insert></insert>"), "");
+  // Whitespace inside the element is part of the insertion.
+  assert.equal(extractInsertion("<insert>\n  next();</insert>"), "\n  next();");
+  // Text around the element is never inserted.
+  assert.equal(
+    extractInsertion("The cursor is after foo(. <insert>1</insert> Done."),
+    "1"
+  );
+  // A reply cut off at the line cap keeps what it had.
+  assert.equal(extractInsertion("<insert>line0\nline1"), "line0\nline1");
+});
+
+test("extractInsertion drops replies that explain instead of answering", () => {
+  assert.equal(
+    extractInsertion(
+      'The cursor sits right after `useIconButton("cancel", ` and the code after it is complete. Returning nothing.'
+    ),
+    null
+  );
+  assert.equal(extractInsertion(""), null);
+});
+
+test("cleanSuggestion drops an insertion that repeats the code after the cursor", () => {
+  const body =
+    "\n        e.preventDefault();\n        e.stopPropagation();\n        handleNotInterested(container);";
+  assert.equal(
+    cleanSuggestion(body, "      onClickFn: (e) => {", `${body}\n      },`),
+    null
   );
 });
