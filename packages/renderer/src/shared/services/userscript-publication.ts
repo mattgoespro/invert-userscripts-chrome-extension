@@ -6,7 +6,6 @@ import {
   hashUserscriptCompileSources,
   digestUserscriptCompileSources,
   isCompiledCodeBuildCurrent,
-  isCompiledJavascriptReady,
   isUserscriptCompileSnapshotStale,
   type CompiledOutputBuildOptions,
 } from "@shared/compile-metadata";
@@ -509,8 +508,7 @@ export function rebuildArtifact(
       isCompiledCodeBuildCurrent(compiled, {
         ...context.getBuildOptions(),
         sourceHash: hashUserscriptCompileSources(script),
-      }) &&
-      isCompiledJavascriptReady(script, compiled)
+      })
     ) {
       return undefined;
     }
@@ -612,7 +610,12 @@ export function publishImportedScript(
   });
 }
 
-/** New scripts retain source-first, best-effort empty artifact seeding. */
+/**
+ * New scripts retain source-first, best-effort empty artifact seeding. The
+ * seed carries no sourceHash: it is "never built", so the runtime skips it and
+ * the next rebuild pass compiles it. A real build that emits empty output does
+ * carry the hash and counts as ready.
+ */
 export function publishNewScript(
   script: Userscript,
   context: PublicationStorage,
@@ -627,7 +630,8 @@ export function publishNewScript(
         script.id,
         buildCompiledCodeEntry("", "", {
           ...options,
-          sourceHash: hashUserscriptCompileSources(script),
+          sourceHash: undefined,
+          sourceDigest: undefined,
         })
       );
     } catch (error) {

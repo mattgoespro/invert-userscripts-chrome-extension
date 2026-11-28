@@ -6,7 +6,6 @@ import {
   hashUserscriptCompileSources,
   isCompiledArtifactFresh,
   isCompiledCodeBuildCurrent,
-  isCompiledJavascriptReady,
   isUserscriptCompileSnapshotStale,
 } from "../packages/renderer/src/sandbox/compiled-build-metadata.ts";
 
@@ -139,35 +138,43 @@ test("isUserscriptCompileSnapshotStale detects deleted or source-changed scripts
   );
 });
 
-test("isCompiledJavascriptReady rejects an empty payload for TypeScript source", () => {
+test("a hash-current build with empty output is ready; an unhashed seed is not", () => {
   const script = {
     id: "a",
     shared: false,
     moduleName: "a",
-    code: { source: { typescript: "const x = 1;", scss: "" } },
+    code: { source: { typescript: "// Your code here", scss: "" } },
   };
   const sourceHash = hashUserscriptCompileSources(script);
+  const built = {
+    javascript: "",
+    css: "",
+    build: createCompiledCodeBuildMetadata({
+      minifyCompiledOutput: true,
+      sourceHash,
+    }),
+  };
   const seeded = {
     javascript: "",
     css: "",
-    build: {
-      version: 1,
-      minifyCompiledOutput: false,
-      sourceHash,
-    },
+    build: createCompiledCodeBuildMetadata({ minifyCompiledOutput: true }),
   };
 
-  assert.equal(isCompiledJavascriptReady(script, seeded), false);
+  assert.equal(isCompiledArtifactFresh(script, built, true), true);
   assert.equal(
-    isCompiledJavascriptReady(
-      { ...script, code: { source: { typescript: "   ", scss: "" } } },
-      seeded
-    ),
+    isCompiledCodeBuildCurrent(built, {
+      minifyCompiledOutput: true,
+      sourceHash,
+    }),
     true
   );
+  assert.equal(isCompiledArtifactFresh(script, seeded, true), false);
   assert.equal(
-    isCompiledJavascriptReady(script, { ...seeded, javascript: "var x = 1;" }),
-    true
+    isCompiledCodeBuildCurrent(seeded, {
+      minifyCompiledOutput: true,
+      sourceHash,
+    }),
+    false
   );
 });
 

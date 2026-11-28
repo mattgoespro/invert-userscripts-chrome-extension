@@ -597,17 +597,28 @@ describe("derived result acceptance", () => {
     );
   });
 
-  it("rebuilds a source-hashed artifact whose JavaScript is still empty", async () => {
+  it("rebuilds an unhashed new-script seed, then treats its empty build as current", async () => {
     const h = harness();
-    h.artifacts[h.id] = compileMetadata.buildCompiledCodeEntry("", "", {
-      ...h.options,
-      sourceHash: compileMetadata.hashUserscriptCompileSources(h.scripts[0]),
-    });
+    h.artifacts[h.id] = compileMetadata.buildCompiledCodeEntry(
+      "",
+      "",
+      h.options
+    );
     const rebuilt = await h.store
       .dispatch(h.thunks.rebuildCompiledUserscripts({ scope: "stale" }))
       .unwrap();
     assert.deepEqual(Array.from(rebuilt, (script) => script.id), [h.id]);
     assert.match(h.artifacts[h.id].javascript, /export \{\}/);
+
+    h.artifacts[h.id] = {
+      ...h.artifacts[h.id],
+      javascript: "",
+      css: "",
+    };
+    const again = await h.store
+      .dispatch(h.thunks.rebuildCompiledUserscripts({ scope: "stale" }))
+      .unwrap();
+    assert.deepEqual(Array.from(again, (script) => script.id), []);
   });
 
   it("retries bulk cache discovery when a save publishes during its storage read", async () => {

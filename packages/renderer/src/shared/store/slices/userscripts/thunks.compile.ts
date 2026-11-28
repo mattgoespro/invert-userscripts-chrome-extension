@@ -4,7 +4,6 @@ import { ChromeSyncStorage, CompiledCodeStorage } from "@shared/storage";
 import {
   hashUserscriptCompileSources,
   isCompiledCodeBuildCurrent,
-  isCompiledJavascriptReady,
 } from "@shared/compile-metadata";
 import type { RootState } from "../../store";
 import {
@@ -51,8 +50,7 @@ export const rebuildCompiledUserscripts = createAsyncThunk<
               !isCompiledCodeBuildCurrent(compiled[script.id], {
                 ...options,
                 sourceHash: hashUserscriptCompileSources(script),
-              }) ||
-              !isCompiledJavascriptReady(script, compiled[script.id])
+              })
           )
           .map((script) => script.id);
       }

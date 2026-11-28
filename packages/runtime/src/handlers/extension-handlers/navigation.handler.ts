@@ -18,7 +18,8 @@ export const onWebNavigationCompleted = async (
       details.tabId,
       details.url,
       "afterPageLoad",
-      injectionState
+      injectionState,
+      details.documentId
     );
     await updateBadgeForTab(
       details.tabId,

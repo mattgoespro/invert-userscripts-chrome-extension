@@ -508,7 +508,7 @@ test("a query change on the same document still injects scripts that match it", 
   );
 });
 
-test("an empty compiled script is retried after a real compile", async () => {
+test("a hash-current build with empty output counts as injected", async () => {
   const script = buildUserscriptFixture({
     id: "empty",
     moduleName: "empty",
@@ -520,11 +520,81 @@ test("an empty compiled script is retried after a real compile", async () => {
       artifacts: { empty: await artifactFor(script, "", "") },
     },
     async (h) => {
-      await injectMatchingScripts(261, URL, "afterPageLoad");
+      const result = await applyScriptsToMatchingTabs(["empty"]);
+      assert.equal(result.staleSkipCount, 0);
+      assert.equal(result.appliedTabCount, 1);
+    }
+  );
+});
+
+test("a stale-skipped load does not rerun on a same-document route after apply", async () => {
+  const script = buildUserscriptFixture({
+    id: "stale",
+    moduleName: "stale",
+  });
+  await withRuntime(
+    {
+      tabs: [{ id: 263, url: URL }],
+      scripts: { stale: script },
+      artifacts: { stale: { javascript: "staleRun();", css: "" } },
+    },
+    async (h) => {
+      await injectMatchingScripts(263, URL, "afterPageLoad");
       assert.equal(h.executed.length, 0);
-      h.artifacts.empty = await artifactFor(script, "laterRun();", "");
-      await injectMatchingScripts(261, URL, "afterPageLoad");
+      h.artifacts.stale = await artifactFor(script, "laterRun();", "");
+      await applyScriptsToMatchingTabs(["stale"]);
       assert.equal(count(h.executed, "laterRun"), 1);
+      await injectMatchingScripts(263, URL + "?route=2", "afterPageLoad");
+      assert.equal(count(h.executed, "laterRun"), 1);
+    }
+  );
+});
+
+test("a late event for an earlier document does not claim the newer one", async () => {
+  const onlyA = buildUserscriptFixture({
+    id: "only-a",
+    moduleName: "only-a",
+    urlPatterns: ["https://example.com/a*"],
+  });
+  const both = buildUserscriptFixture({
+    id: "both",
+    moduleName: "both",
+    urlPatterns: ["https://example.com/*"],
+  });
+  const onlyB = buildUserscriptFixture({
+    id: "only-b",
+    moduleName: "only-b",
+    urlPatterns: ["https://example.com/b*"],
+  });
+  await withRuntime(
+    {
+      tabs: [{ id: 262, url: "https://example.com/b" }],
+      scripts: { "only-a": onlyA, both, "only-b": onlyB },
+      artifacts: {
+        "only-a": await artifactFor(onlyA, "aRun();", ""),
+        both: await artifactFor(both, "bothRun();", ""),
+        "only-b": await artifactFor(onlyB, "bRun();", ""),
+      },
+    },
+    async (h) => {
+      await injectMatchingScripts(
+        262,
+        "https://example.com/a",
+        "afterPageLoad",
+        undefined,
+        "doc-262-old"
+      );
+      assert.equal(h.executed.length, 0);
+      await injectMatchingScripts(
+        262,
+        "https://example.com/b",
+        "afterPageLoad",
+        undefined,
+        "doc-262"
+      );
+      assert.equal(count(h.executed, "aRun"), 0);
+      assert.equal(count(h.executed, "bothRun"), 1);
+      assert.equal(count(h.executed, "bRun"), 1);
     }
   );
 });

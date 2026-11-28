@@ -28,7 +28,6 @@ import {
   setCssBookmark,
 } from "./css-bookmarks";
 import {
-  forgetDocumentStep,
   forgetTabDocuments,
   hasDocumentStep,
   recordDocumentStep,
@@ -70,15 +69,6 @@ async function pinDocument(
   };
 }
 
-function hasEmptyCompiledPayload(
-  script: Userscript | undefined,
-  entry: { javascript?: string; css?: string } | undefined
-): boolean {
-  if (!script?.code.source.typescript.trim()) {
-    return false;
-  }
-  return !(entry?.javascript ?? "").trim() && !(entry?.css ?? "").trim();
-}
 /** Libraries and shared modules are singletons within one document. */
 async function oncePerDocument(
   tabId: number,
@@ -253,7 +243,7 @@ async function injectResolvedScripts(
             scriptsMap[id],
             compiled[id],
             minifyCompiledOutput
-          ) || hasEmptyCompiledPayload(scriptsMap[id], compiled[id])
+          )
       )
     ) {
       console.warn(
@@ -389,22 +379,38 @@ export async function injectMatchingScripts(
   tabId: number,
   url: string,
   timing: "beforePageLoad" | "afterPageLoad",
-  injectionState?: RuntimeInjectionState
+  injectionState?: RuntimeInjectionState,
+  documentId?: string
 ): Promise<void> {
   if (!isInjectablePage(url)) {
     return;
   }
   try {
     const state = injectionState ?? (await loadRuntimeInjectionState());
+    if (
+      selectMatchingScriptsForInjection(state.scriptsMap, url, timing)
+        .length === 0
+    ) {
+      return;
+    }
+    const pinned = await pinDocument(tabId);
+    // The event may describe an earlier document, and the frame URL may have
+    // moved since (SPA history updates). Never claim another document's
+    // navigation step, and select by the URL of the document actually pinned.
+    if (documentId && pinned.documentId !== documentId) {
+      return;
+    }
+    if (!isInjectablePage(pinned.url)) {
+      return;
+    }
     const matchingScripts = selectMatchingScriptsForInjection(
       state.scriptsMap,
-      url,
+      pinned.url,
       timing
     );
     if (matchingScripts.length === 0) {
       return;
     }
-    const pinned = await pinDocument(tabId, url, matchingScripts);
 
     // This record lives as long as the document, so it stays out of the
     // aggregate. Same-document events (SPA routes, bfcache) must not rerun,
@@ -429,9 +435,10 @@ export async function injectMatchingScripts(
       )
     );
 
-    if (injected.injectedCount === 0 && injected.failedCount === 0) {
-      await forgetDocumentStep(pinned.documentId, "navigation:" + timing);
-    } else if (injected.failedCount > 0) {
+    // A stale-skipped run stays recorded: the save or rebuild that freshens
+    // the artifact applies it to open tabs, so a later same-document event
+    // must not run it a second time.
+    if (injected.failedCount > 0) {
       console.error(
         `Finished injecting into tab ${tabId} with failed step(s).`
       );
