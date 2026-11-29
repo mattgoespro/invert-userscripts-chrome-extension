@@ -1,5 +1,6 @@
 import { Button } from "@/shared/components/button/Button";
 import { Checkbox } from "@/shared/components/checkbox/Checkbox";
+import { InfoTooltip } from "@/shared/components/info-tooltip/InfoTooltip";
 import { Input } from "@/shared/components/input/Input";
 import { Select } from "@/shared/components/select/Select";
 import { useToast } from "@/shared/components/toast/ToastProvider";
@@ -89,6 +90,23 @@ const CONNECTION_OPTIONS: { value: CodingAgentConnection; label: string }[] = [
   { value: "api", label: "API key" },
   { value: "cli", label: "CLI signed in on this computer" },
 ];
+
+/** How CLI connections behave, beside the Coding agent section title. */
+export function CodingAgentInfo() {
+  return (
+    <InfoTooltip label="About CLI connections">
+      <span>
+        Suggestions use the CLI&apos;s sign-in and count toward that plan.
+      </span>
+      <span>
+        Your code and the script&apos;s URL patterns are sent to the provider
+        through its CLI. CLIs answer more slowly than the API: Claude in about a
+        second once warm, Codex in several seconds, Cursor in half a minute or
+        more.
+      </span>
+    </InfoTooltip>
+  );
+}
 
 export function CodingAgentPanel() {
   const dispatch = useAppDispatch();
@@ -261,7 +279,7 @@ export function CodingAgentPanel() {
         )}
       />
       <Select
-        label="Reasoning level"
+        label="Reasoning effort"
         value={settings.reasoning}
         onChange={(codingAgentReasoning: CodingAgentReasoning) =>
           dispatch(updateSettings({ codingAgentReasoning }))
@@ -271,11 +289,6 @@ export function CodingAgentPanel() {
           label: CODING_AGENT_REASONING_LABELS[level],
         }))}
       />
-      <p className={hintClass}>
-        Low is fastest. Medium and High let the model think first, which adds
-        seconds to each suggestion. Opus 5.5 always thinks and is the slowest.
-        GPT-6.2 Sol takes several seconds even at Low.
-      </p>
 
       {usesApi ? (
         <div className="flex flex-col gap-2">
@@ -333,31 +346,30 @@ export function CodingAgentPanel() {
             </p>
           )}
           {hostProvider && (
-            <p className={hintClass} role="status">
+            <p
+              className={
+                hostProvider.available ? "text-base text-success" : hintClass
+              }
+              role="status"
+            >
               {hostProvider.available
-                ? `${providerLabel} CLI found: ${hostProvider.detail}. Suggestions use its sign-in and count toward that plan.`
+                ? `${providerLabel} CLI found: ${hostProvider.detail}.`
                 : `${providerLabel} CLI: ${hostProvider.detail}`}
             </p>
           )}
-          <p className={hintClass}>
-            Your code and the script&apos;s URL patterns are sent to the
-            provider through its CLI. CLIs answer more slowly than the API:
-            Claude in about a second once warm, Codex in several seconds, Cursor
-            in half a minute or more.
-          </p>
-          <div>
-            <Button
-              variant="secondary"
-              disabled={host?.state === "checking"}
-              onClick={() => void checkHost()}
-            >
-              Check local agent host
-            </Button>
-          </div>
         </div>
       )}
 
       <div className="flex items-center gap-3">
+        {!usesApi && (
+          <Button
+            variant="secondary"
+            disabled={host?.state === "checking"}
+            onClick={() => void checkHost()}
+          >
+            Check local agent host
+          </Button>
+        )}
         <Button
           variant="secondary"
           disabled={!canTest || test?.state === "running"}

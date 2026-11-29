@@ -1,4 +1,5 @@
 import { Checkbox } from "@/shared/components/checkbox/Checkbox";
+import { InfoTooltip } from "@/shared/components/info-tooltip/InfoTooltip";
 import { useToast } from "@/shared/components/toast/ToastProvider";
 import {
   getAgentBridgeStatus,
@@ -7,7 +8,6 @@ import {
   subscribeToAgentBridgeStatus,
   type AgentBridgeStatus,
 } from "@/shared/services/agent-bridge/agent-bridge";
-import { hasDebuggerPermission } from "@/shared/services/agent-bridge/debug-sessions";
 import { describeError } from "@/shared/utils/error-details";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
@@ -22,11 +22,29 @@ function describeStatus(status: AgentBridgeStatus): string | null {
     case "starting":
       return "Starting the local agent host...";
     case "listening":
-      return "Agent tools are on. Connected agents can use them while this window is open.";
+      return "Agent tools are on.";
     case "busy":
     case "error":
       return status.detail;
   }
+}
+
+/** What Agent tools allow, beside the Agent tools section title. */
+export function AgentToolsInfo() {
+  return (
+    <InfoTooltip label="About agent tools">
+      <span>
+        Agents such as Claude Code, Codex and Cursor connect through the Invert
+        IDE MCP server. Any agent you connect can read and change your
+        userscripts and run code in the web pages it tests.
+      </span>
+      <span>This device only; an open IDE window serves the tools.</span>
+      <span>
+        Chrome shows a debugging bar on tabs an agent tests. Cancel it to stop
+        watching that tab.
+      </span>
+    </InfoTooltip>
+  );
 }
 
 export function AgentToolsPanel() {
@@ -36,22 +54,13 @@ export function AgentToolsPanel() {
     getAgentBridgeStatus
   );
   const [enabled, setEnabled] = useState(false);
-  const [canDebug, setCanDebug] = useState(true);
 
   useEffect(() => {
     void isAgentBridgeEnabled().then(setEnabled);
-    void hasDebuggerPermission().then(setCanDebug);
   }, []);
 
   const handleChange = async (next: boolean): Promise<void> => {
     try {
-      if (next) {
-        // Ask while the click still counts as a user gesture.
-        const granted = await chrome.permissions.request({
-          permissions: ["debugger"],
-        });
-        setCanDebug(granted);
-      }
       await setAgentBridgeEnabled(next);
       setEnabled(next);
     } catch (error) {
@@ -72,12 +81,6 @@ export function AgentToolsPanel() {
         onChange={(next) => void handleChange(next)}
       />
       <p className={hintClass}>
-        Agents such as Claude Code, Codex and Cursor connect through the Invert
-        IDE MCP server. Any agent you connect can read and change your
-        userscripts and run code in the web pages it tests. This device only; an
-        open IDE window serves the tools.
-      </p>
-      <p className={hintClass}>
         Register the server once with{" "}
         <code className={codeClass}>
           claude mcp add invert-ide -- node
@@ -86,21 +89,13 @@ export function AgentToolsPanel() {
         . <code className={codeClass}>pnpm agent-host:install</code> prints the
         exact command.
       </p>
-      {enabled && !canDebug && (
-        <p className={hintClass} role="status">
-          Without the debugger permission, agents can edit and type-check
-          scripts but not test them in tabs. Turn Agent tools off and on to
-          allow it.
-        </p>
-      )}
-      {enabled && canDebug && (
-        <p className={hintClass}>
-          Chrome shows a debugging bar on tabs an agent tests. Cancel it to stop
-          watching that tab.
-        </p>
-      )}
       {statusText && (
-        <p className={hintClass} role="status">
+        <p
+          className={
+            status.state === "listening" ? "text-base text-success" : hintClass
+          }
+          role="status"
+        >
           {statusText}
         </p>
       )}

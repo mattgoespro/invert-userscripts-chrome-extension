@@ -55,10 +55,6 @@ function listen(): void {
   });
 }
 
-export async function hasDebuggerPermission(): Promise<boolean> {
-  return chrome.permissions.contains({ permissions: ["debugger"] });
-}
-
 /** Refuses tabs that are not web pages, such as extension and browser pages. */
 async function webTab(tabId: number): Promise<chrome.tabs.Tab> {
   let tab: chrome.tabs.Tab;
@@ -77,11 +73,6 @@ async function webTab(tabId: number): Promise<chrome.tabs.Tab> {
 }
 
 async function attach(tabId: number): Promise<Session> {
-  if (!(await hasDebuggerPermission())) {
-    throw new AgentToolError(
-      "Testing in tabs needs the debugger permission. Ask the user to turn Agent tools off and on again in Invert IDE settings and allow it."
-    );
-  }
   listen();
   try {
     await chrome.debugger.attach({ tabId }, PROTOCOL_VERSION);
