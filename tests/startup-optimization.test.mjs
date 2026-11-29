@@ -191,6 +191,7 @@ test("workspace ignores unrelated dispatches, coalesces relevant changes and swi
     "@packages/monaco": {
       ensureTypescriptDefaults() {},
       registerModuleSpecifierCompletion: disposable,
+      registerSemanticTokens: disposable,
       registerStringCompletion: disposable,
     },
     "@shared/model": { getScriptModulePath: (script) => script.moduleName },

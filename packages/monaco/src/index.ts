@@ -5,5 +5,6 @@ export * from "./typescript/cdn-types";
 export * from "./typescript/defaults";
 export * from "./typescript/module-specifier-completion";
 export * from "./typescript/string-completion-provider";
+export * from "./typescript/semantic-tokens";
 export * from "./typescript/vfs";
 export * from "./typescript/language-service";

@@ -1,4 +1,8 @@
 import { ThemeRegistration } from "@shikijs/core";
+import type {
+  SemanticTokenColors,
+  SemanticTokenRule,
+} from "../typescript/semantic-token-encoding";
 
 /**
  * Colors for one editor theme in the Invert family. Each palette mirrors an app
@@ -69,12 +73,35 @@ function alpha(hex: string, opacity: number): string {
   return `${hex.slice(0, 7)}${channel}`;
 }
 
+/** Semantic colors match the TextMate roles, so a name keeps its color at every use. */
+function semanticTokenRules(syntax: EditorSyntax): SemanticTokenRule[] {
+  const rule = (
+    token: string,
+    foreground: string,
+    fontStyle: SemanticTokenRule["fontStyle"] = ""
+  ): SemanticTokenRule => ({ token, foreground, fontStyle });
+
+  return [
+    ...["class", "enum", "interface", "namespace", "typeParameter", "type"].map(
+      (token) => rule(token, syntax.type)
+    ),
+    rule("parameter", syntax.param, "italic"),
+    rule("enumMember", syntax.enumMember),
+    rule("property", syntax.property),
+    rule("function", syntax.func),
+    rule("function.declaration", syntax.func, "bold"),
+    rule("member", syntax.func),
+    rule("member.declaration", syntax.func, "bold"),
+  ];
+}
+
 function createInvertEditorTheme(
   palette: InvertEditorPalette
-): ThemeRegistration {
+): ThemeRegistration & SemanticTokenColors {
   const { syntax } = palette;
 
   return {
+    semanticTokenRules: semanticTokenRules(syntax),
     name: palette.name,
     displayName: palette.displayName,
     type: palette.type,

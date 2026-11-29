@@ -123,6 +123,8 @@ export function CodeEditor(props: CodeEditorProps) {
       },
       scrollBeyondLastLine: editable,
       selectionHighlight: editable,
+      // Themes decide: only Invert themes produce semantic tokens.
+      "semanticHighlighting.enabled": true,
       theme: editorTheme,
       wordWrap: "on",
     });

@@ -7,6 +7,7 @@ import {
   buildScriptFileUri,
   ensureTypescriptDefaults,
   registerModuleSpecifierCompletion,
+  registerSemanticTokens,
   registerStringCompletion,
   type SharedModuleSpecifierInfo,
   type WorkspaceFile,
@@ -63,6 +64,7 @@ export function startWorkspaceService(store: AppStore): () => void {
     selectModuleInfos(store.getState())
   );
   const stringCompletionDisposable = registerStringCompletion();
+  const semanticTokensDisposable = registerSemanticTokens();
   const codeActionsDisposable = registerBespokeCodeActions();
   const inlineSuggestionsDisposable = registerInlineSuggestions(store);
 
@@ -230,6 +232,7 @@ export function startWorkspaceService(store: AppStore): () => void {
 
     completionDisposable.dispose();
     stringCompletionDisposable.dispose();
+    semanticTokensDisposable.dispose();
     codeActionsDisposable.dispose();
     inlineSuggestionsDisposable.dispose();
     running = false;

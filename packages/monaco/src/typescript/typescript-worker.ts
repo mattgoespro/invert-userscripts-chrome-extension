@@ -93,6 +93,19 @@ class UserscriptTypeScriptWorker extends TypeScriptWorker {
       : undefined;
   }
 
+  /** TypeScript's 2020 semantic classification spans for a whole file. */
+  async getSemanticTokenSpans(fileName: string): Promise<number[]> {
+    const file = this._languageService.getProgram()?.getSourceFile(fileName);
+
+    return file
+      ? this._languageService.getEncodedSemanticClassifications(
+          fileName,
+          { start: 0, length: file.end },
+          "2020" as ts.SemanticClassificationFormat
+        ).spans
+      : [];
+  }
+
   /** Language service host hook. */
   resolveModuleNameLiterals(
     literals: readonly ts.StringLiteralLike[],
