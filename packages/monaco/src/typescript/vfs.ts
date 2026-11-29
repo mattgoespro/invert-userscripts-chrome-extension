@@ -5,6 +5,7 @@ export {
   buildModelUri,
   buildScriptFileUri,
   buildScriptModelId,
+  parseScriptFileUri,
   type ScriptEditorKind,
 } from "./model-uris";
 

@@ -51,3 +51,32 @@ export function buildScriptFileUri(
     editor === "styles" ? "scss" : "typescript"
   );
 }
+
+const SCRIPT_FILE_URI =
+  /^file:\/\/\/userscripts\/([^/]+)\/(main\.ts|types\.d\.ts|styles\.scss)$/;
+const EDITOR_BY_FILE: Record<string, ScriptEditorKind> = {
+  "main.ts": "main",
+  "types.d.ts": "types",
+  "styles.scss": "styles",
+};
+
+/**
+ * Inverse of {@link buildScriptFileUri}: the script and buffer a workspace
+ * model URI belongs to, or `null` for any other model (libs, CDN types).
+ */
+export function parseScriptFileUri(
+  uri: string
+): { scriptId: string; editor: ScriptEditorKind } | null {
+  const match = SCRIPT_FILE_URI.exec(uri);
+  if (!match) {
+    return null;
+  }
+  try {
+    return {
+      scriptId: decodeURIComponent(match[1]),
+      editor: EDITOR_BY_FILE[match[2]],
+    };
+  } catch {
+    return null;
+  }
+}

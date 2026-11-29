@@ -22,6 +22,7 @@ import {
   setActiveSidebarTab,
 } from "@/shared/store/slices/ui";
 import { startWorkspaceService } from "@/shared/services/workspace-service";
+import { startScriptNavigation } from "@/shared/services/script-navigation";
 import {
   openWindowEditorHistory,
   type WindowEditorHistory,
@@ -122,7 +123,9 @@ export function InvertIde() {
         const stopHistory = history?.start();
         const stopWorkspace = startWorkspaceService(store);
         const stopRecovery = startDraftRecovery(store);
+        const stopNavigation = startScriptNavigation(store);
         return () => {
+          stopNavigation();
           stopHistory?.();
           stopRecovery();
           stopWorkspace();

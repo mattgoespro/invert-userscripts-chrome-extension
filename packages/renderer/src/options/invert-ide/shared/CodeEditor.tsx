@@ -21,6 +21,7 @@ import * as monaco from "monaco-editor";
 import { useEffect, useRef } from "react";
 import { attachErrorLens } from "./error-lens";
 import { attachCursorTrigger } from "@/shared/services/inline-suggestions/inline-suggestions";
+import { revealPendingNavigation } from "@/shared/services/script-navigation";
 
 /** Compiled previews are JavaScript; only source buffers can be formatted. */
 export type CodeEditorLanguage = FormatterLanguage | "javascript";
@@ -212,6 +213,9 @@ export function CodeEditor(props: CodeEditorProps) {
 
     if (editorInstance.getModel() !== model) {
       editorInstance.setModel(model);
+    }
+    if (isWorkspaceModel) {
+      revealPendingNavigation(editorInstance);
     }
 
     if (editable && scriptId && historyBuffer) {

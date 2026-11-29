@@ -4,6 +4,7 @@ import {
   buildModelUri,
   buildScriptFileUri,
   buildScriptModelId,
+  parseScriptFileUri,
 } from "../packages/monaco/src/typescript/model-uris.ts";
 
 test("buildScriptModelId uses stable script identity for main and styles", () => {
@@ -67,5 +68,23 @@ test("alias changes leave editing model identity and undo history attached", () 
   assert.equal(
     buildScriptFileUri({ id: "a", moduleName: "before" }, "main"),
     buildScriptFileUri({ id: "a", moduleName: "after" }, "main")
+  );
+});
+
+test("parseScriptFileUri inverts buildScriptFileUri for every buffer", () => {
+  const script = { id: "script 1", moduleName: "shared-lib" };
+  for (const editor of ["main", "types", "styles"]) {
+    assert.deepEqual(parseScriptFileUri(buildScriptFileUri(script, editor)), {
+      scriptId: "script 1",
+      editor,
+    });
+  }
+});
+
+test("parseScriptFileUri ignores non-script models", () => {
+  assert.equal(parseScriptFileUri("file:///userscripts/a/own.d.ts"), null);
+  assert.equal(
+    parseScriptFileUri("file:///node_modules/@types/x/index.d.ts"),
+    null
   );
 });
