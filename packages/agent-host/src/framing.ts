@@ -16,6 +16,47 @@ export function encodeFrame(message: unknown): Buffer {
 
 export class FrameTooLargeError extends Error {}
 
+/**
+ * Newline-delimited JSON, as MCP's stdio transport and the bridge pipe carry
+ * it. Lines that are not JSON are skipped; an overlong line is refused.
+ */
+export class LineReader {
+  private buffer = "";
+  private readonly maxChars: number;
+
+  constructor(maxChars: number) {
+    this.maxChars = maxChars;
+  }
+
+  push(chunk: Buffer | string): unknown[] {
+    this.buffer += chunk.toString();
+    const messages: unknown[] = [];
+    let newline = this.buffer.indexOf("\n");
+    while (newline >= 0) {
+      const line = this.buffer.slice(0, newline).trim();
+      this.buffer = this.buffer.slice(newline + 1);
+      if (line) {
+        try {
+          messages.push(JSON.parse(line));
+        } catch {
+          messages.push(undefined);
+        }
+      }
+      newline = this.buffer.indexOf("\n");
+    }
+    if (this.buffer.length > this.maxChars) {
+      throw new FrameTooLargeError(
+        `Line of ${this.buffer.length} characters refused.`
+      );
+    }
+    return messages;
+  }
+}
+
+export function encodeLine(message: unknown): string {
+  return JSON.stringify(message) + "\n";
+}
+
 /** Splits a byte stream into decoded messages; keeps partial frames buffered. */
 export class FrameReader {
   private buffer: Buffer = Buffer.alloc(0);

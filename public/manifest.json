@@ -36,6 +36,7 @@
     "alarms",
     "nativeMessaging"
   ],
+  "optional_permissions": ["debugger"],
   "host_permissions": ["<all_urls>"],
   "options_page": "options.html",
   "web_accessible_resources": [

@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 const HOST_NAME = "com.invert.agent_host";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const hostEntry = path.join(root, "packages", "agent-host", "src", "host.ts");
+const mcpEntry = path.join(root, "packages", "agent-host", "src", "mcp.ts");
 const isWindows = process.platform === "win32";
 const registryKey = `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_NAME}`;
 
@@ -38,6 +39,7 @@ function option(name) {
   return index >= 0 ? process.argv[index + 1] : undefined;
 }
 
+/** Mirrors stateDirectory() in packages/agent-host/src/paths.ts. */
 function installDirectory() {
   if (isWindows) {
     return path.join(
@@ -140,7 +142,7 @@ writeFileSync(
     {
       name: HOST_NAME,
       description:
-        "Invert IDE agent host: inline suggestions from local coding agent CLIs",
+        "Invert IDE agent host: inline suggestions from local coding agent CLIs and agent tools",
       path: launcher,
       type: "stdio",
       allowed_origins: [`chrome-extension://${extensionId}/`],
@@ -166,4 +168,10 @@ console.log(`  launcher: ${launcher}`);
 console.log(`  node:     ${process.execPath}`);
 console.log(
   "Reload the extension, then open Settings > Coding agent in the IDE."
+);
+console.log(
+  "To let a coding agent work on userscripts, turn on Agent tools there and register the MCP server, for example:"
+);
+console.log(
+  `  claude mcp add invert-ide -- "${process.execPath}" "${mcpEntry}"`
 );

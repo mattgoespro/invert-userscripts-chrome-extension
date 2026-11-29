@@ -12,13 +12,13 @@ Work directly in the primary checkout on `main`. Use another branch or a linked 
 
 The project follows a monorepo architecture with five distinct packages:
 
-| Package               | Purpose                                                                                 | Key Technologies                                                |
-| --------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `packages/renderer`   | React-based UI for the Options page (IDE) and extension Popup                           | TypeScript, React 19, React Redux, Redux Toolkit, Monaco Editor |
-| `packages/runtime`    | Background service workers and content scripts                                          | TypeScript, Chrome Extensions API                               |
-| `packages/shared`     | Common types, storage wrappers, and message definitions                                 | TypeScript                                                      |
-| `packages/monaco`     | Monaco editor integration, Shiki tokenizer, and theme definitions                       | TypeScript, Monaco Editor, Shiki                                |
-| `packages/agent-host` | Native Messaging host serving inline suggestions from the Claude, Codex and Cursor CLIs | Node (runs `.ts` directly via type stripping), no bundling      |
+| Package               | Purpose                                                                                                                 | Key Technologies                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `packages/renderer`   | React-based UI for the Options page (IDE) and extension Popup                                                           | TypeScript, React 19, React Redux, Redux Toolkit, Monaco Editor |
+| `packages/runtime`    | Background service workers and content scripts                                                                          | TypeScript, Chrome Extensions API                               |
+| `packages/shared`     | Common types, storage wrappers, and message definitions                                                                 | TypeScript                                                      |
+| `packages/monaco`     | Monaco editor integration, Shiki tokenizer, and theme definitions                                                       | TypeScript, Monaco Editor, Shiki                                |
+| `packages/agent-host` | Native Messaging host serving inline suggestions from the Claude, Codex and Cursor CLIs, and the agent-tools MCP server | Node (runs `.ts` directly via type stripping), no bundling      |
 
 ## Key Developer Workflows
 
@@ -37,6 +37,8 @@ Additional verification scripts are `pnpm test` (node:test), `pnpm check:manifes
 ### Agent host
 
 `pnpm agent-host:install [--extension-id <id>]` registers `packages/agent-host/src/host.ts` with Chrome (HKCU registry key on Windows) using the Node that runs the installer; `pnpm agent-host:uninstall` removes it. The host imports shared code by relative `.ts` path, so only `import type` from shared modules that import other modules extensionless. Typecheck it with `tsc -p packages/agent-host/tsconfig.json`.
+
+Agent tools let a coding agent create, update, test and debug userscripts. `packages/agent-host/src/mcp.ts` is a dependency-free stdio MCP server; it relays each call over a per-user local pipe (token in `bridge.json` beside the launcher) to the host of an open IDE window, which forwards it as `bridge.call`. The IDE answers in `packages/renderer/src/shared/services/agent-bridge/`: writes reuse the publication services (`publishSource`, `publishImportedScript`, metadata and toggle thunks), refuse stale `expectedRevision`s and scripts with unsaved IDE edits, and tab tools use the optional `debugger` permission on web pages only. Tool names live in `AgentBridgeToolName`; MCP schemas in `bridge-tools.ts`.
 
 ### Path Aliases
 
@@ -179,6 +181,6 @@ and the sass sandbox (`sass-sandbox.html`).
 
 ## Publication boundaries
 
-All source/module/settings/artifact mutations use the background protocol, including legacy-mode writer admission. Do not call Legacy storage mutators from renderer code. Active IndexedDB commits atomically persist revisions, receipts, sync outbox and pending CSS reconciliation. Draft checkpoints, UI layout, type caches, CSS session bookmarks and coding agent API keys (`codingAgentApiKeys` in `chrome.storage.local`, never synced) remain local exceptions. Ordinary saves must not absorb unresolved sync heads; only explicit generation-checked resolution joins branches. Retain legacy decoders and recovery until the upgraded cohort is validated.
+All source/module/settings/artifact mutations use the background protocol, including legacy-mode writer admission. Do not call Legacy storage mutators from renderer code. Active IndexedDB commits atomically persist revisions, receipts, sync outbox and pending CSS reconciliation. Draft checkpoints, UI layout, type caches, CSS session bookmarks, coding agent API keys (`codingAgentApiKeys` in `chrome.storage.local`, never synced) and the Agent tools switch (`agentBridgeEnabled` in `chrome.storage.local`) remain local exceptions. Ordinary saves must not absorb unresolved sync heads; only explicit generation-checked resolution joins branches. Retain legacy decoders and recovery until the upgraded cohort is validated.
 
 Monaco model identity uses the immutable script ID; public import aliases remain `scripts/<module>/main|types`. Keep the build worker/Sass sandbox and avoid compiler dependencies in popup/background.

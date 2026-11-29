@@ -23,6 +23,7 @@ import {
 } from "@/shared/store/slices/ui";
 import { startWorkspaceService } from "@/shared/services/workspace-service";
 import { startScriptNavigation } from "@/shared/services/script-navigation";
+import { startAgentBridge } from "@/shared/services/agent-bridge/agent-bridge";
 import {
   openWindowEditorHistory,
   type WindowEditorHistory,
@@ -124,7 +125,10 @@ export function InvertIde() {
         const stopWorkspace = startWorkspaceService(store);
         const stopRecovery = startDraftRecovery(store);
         const stopNavigation = startScriptNavigation(store);
+        // Agent tools read and write through the workspace, so they start after it.
+        const stopAgentBridge = startAgentBridge();
         return () => {
+          stopAgentBridge();
           stopNavigation();
           stopHistory?.();
           stopRecovery();

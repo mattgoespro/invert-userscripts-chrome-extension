@@ -17,6 +17,31 @@ type Pending = (response: AgentHostResponse | SuggestionFailure) => void;
 let port: chrome.runtime.Port | null = null;
 const pending = new Map<string, Pending>();
 
+export interface AgentHostListener {
+  /** Messages that answer no pending request: the agent bridge's. */
+  onMessage(message: AgentHostResponse): void;
+  onDisconnect(failure: SuggestionFailure): void;
+}
+const listeners = new Set<AgentHostListener>();
+
+export function subscribeToAgentHost(listener: AgentHostListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Sends a message that expects no direct answer. False when the host is missing. */
+export function postToAgentHost(request: AgentHostRequest): boolean {
+  try {
+    connect().postMessage(request);
+    return true;
+  } catch (error) {
+    console.warn("Could not reach the local agent host:", error);
+    return false;
+  }
+}
+
 function hostUnavailable(message: string | undefined): SuggestionFailure {
   return {
     kind: "unavailable",
@@ -37,7 +62,9 @@ function connect(): chrome.runtime.Port {
     if (resolve) {
       pending.delete(message.id);
       resolve(message);
+      return;
     }
+    listeners.forEach((listener) => listener.onMessage(message));
   });
   next.onDisconnect.addListener(() => {
     const failure = hostUnavailable(chrome.runtime.lastError?.message);
@@ -48,6 +75,7 @@ function connect(): chrome.runtime.Port {
       resolve(failure);
     }
     pending.clear();
+    listeners.forEach((listener) => listener.onDisconnect(failure));
   });
   port = next;
   return next;
@@ -109,15 +137,7 @@ export async function helloAgentHost(): Promise<
 export function warmAgentHost(
   request: Omit<AgentHostWarmRequest, "type" | "id">
 ): void {
-  try {
-    connect().postMessage({
-      type: "warm",
-      id: crypto.randomUUID(),
-      ...request,
-    } satisfies AgentHostRequest);
-  } catch (error) {
-    console.warn("Could not reach the local agent host:", error);
-  }
+  postToAgentHost({ type: "warm", id: crypto.randomUUID(), ...request });
 }
 
 /** One suggestion from a provider's CLI. Aborting cancels it in the host. */

@@ -46,11 +46,52 @@ export interface AgentHostCancelRequest {
   id: string;
 }
 
+/**
+ * Tools the IDE serves to local coding agents through the agent bridge: the
+ * host's MCP server (`packages/agent-host/src/mcp.ts`) relays each call over a
+ * local pipe to the host, and the host relays it to the IDE as a
+ * `bridge.call`.
+ */
+export type AgentBridgeToolName =
+  | "list_scripts"
+  | "get_script"
+  | "create_script"
+  | "update_script"
+  | "get_diagnostics"
+  | "list_tabs"
+  | "test_script"
+  | "read_console"
+  | "inspect_dom"
+  | "evaluate";
+
+/** Start serving agent tools on the local pipe. Answered by `bridge.status`. */
+export interface AgentHostBridgeStartRequest {
+  type: "bridge.start";
+  id: string;
+}
+
+export interface AgentHostBridgeStopRequest {
+  type: "bridge.stop";
+  id: string;
+}
+
+/** The IDE's answer to a `bridge.call` with the same id. */
+export interface AgentHostBridgeResultRequest {
+  type: "bridge.result";
+  id: string;
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+}
+
 export type AgentHostRequest =
   | AgentHostHelloRequest
   | AgentHostCompleteRequest
   | AgentHostWarmRequest
-  | AgentHostCancelRequest;
+  | AgentHostCancelRequest
+  | AgentHostBridgeStartRequest
+  | AgentHostBridgeStopRequest
+  | AgentHostBridgeResultRequest;
 
 export interface AgentHostProviderStatus {
   available: boolean;
@@ -80,7 +121,29 @@ export interface AgentHostErrorResponse {
   message: string;
 }
 
+/**
+ * Where the bridge stands. Sent after `bridge.start` and `bridge.stop`, and
+ * whenever the state changes (another IDE window frees the pipe, say).
+ */
+export interface AgentHostBridgeStatusResponse {
+  type: "bridge.status";
+  id: string;
+  /** `busy`: another IDE window serves the pipe; the host retries. */
+  state: "listening" | "busy" | "stopped" | "error";
+  detail: string;
+}
+
+/** An agent's tool call, for the IDE to answer with `bridge.result`. */
+export interface AgentHostBridgeCallResponse {
+  type: "bridge.call";
+  id: string;
+  tool: AgentBridgeToolName;
+  args: Record<string, unknown>;
+}
+
 export type AgentHostResponse =
   | AgentHostHelloResponse
   | AgentHostResultResponse
-  | AgentHostErrorResponse;
+  | AgentHostErrorResponse
+  | AgentHostBridgeStatusResponse
+  | AgentHostBridgeCallResponse;

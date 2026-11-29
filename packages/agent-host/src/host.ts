@@ -1,7 +1,7 @@
 /**
  * Invert IDE agent host: a Chrome Native Messaging host that answers inline
  * suggestion requests with the Claude, Codex and Cursor CLIs signed in on this
- * computer. Chrome starts it through the launcher written by
+ * computer, and relays agent tool calls from the bridge pipe to the IDE. Chrome starts it through the launcher written by
  * `pnpm agent-host:install`; it exits when the IDE disconnects.
  *
  * stdout carries only protocol frames. Diagnostics go to stderr.
@@ -14,6 +14,7 @@ import type {
   AgentHostProviderStatus,
   AgentHostResponse,
 } from "../../shared/src/agent-host-protocol.ts";
+import { BridgeServer } from "./bridge.ts";
 import { ClaudeProvider } from "./claude.ts";
 import { CodexProvider } from "./codex.ts";
 import { CursorProvider } from "./cursor.ts";
@@ -25,6 +26,7 @@ import {
   type Executable,
 } from "./executables.ts";
 import { encodeFrame, FrameReader } from "./framing.ts";
+import { stateDirectory } from "./paths.ts";
 import type { CliProvider } from "./provider.ts";
 import { parseHostRequest } from "./validate.ts";
 
@@ -33,6 +35,9 @@ const PROTOCOL_VERSION = 1;
 
 const workDirectory = path.join(os.tmpdir(), "invert-agent-host");
 mkdirSync(workDirectory, { recursive: true });
+
+const bridgeDirectory = stateDirectory();
+mkdirSync(bridgeDirectory, { recursive: true });
 
 const executables: Record<CodingAgentProvider, Executable | null> = {
   claude: findClaude(),
@@ -67,6 +72,15 @@ const inFlight = new Map<string, CodingAgentProvider>();
 function send(message: AgentHostResponse): void {
   process.stdout.write(encodeFrame(message));
 }
+
+/** Status updates after the first answer the IDE's latest start or stop. */
+let bridgeRequestId = "";
+const bridge = new BridgeServer({
+  directory: bridgeDirectory,
+  sendCall: (call) => send({ type: "bridge.call", ...call }),
+  onStatus: (status) =>
+    send({ type: "bridge.status", id: bridgeRequestId, ...status }),
+});
 
 async function describeProviders(): Promise<
   Record<CodingAgentProvider, AgentHostProviderStatus>
@@ -118,6 +132,19 @@ function handle(raw: unknown): void {
     );
     return;
   }
+  if (request.type === "bridge.start" || request.type === "bridge.stop") {
+    bridgeRequestId = request.id;
+    if (request.type === "bridge.start") {
+      bridge.start();
+    } else {
+      bridge.stop();
+    }
+    return;
+  }
+  if (request.type === "bridge.result") {
+    bridge.deliver(request);
+    return;
+  }
   if (request.type === "cancel") {
     const name = inFlight.get(request.id);
     inFlight.delete(request.id);
@@ -163,6 +190,7 @@ function handle(raw: unknown): void {
 }
 
 function shutdown(): void {
+  bridge.stop();
   for (const provider of providers.values()) {
     provider.dispose();
   }

@@ -303,6 +303,32 @@ async function saveDraftSnapshot(
   };
 }
 
+/**
+ * Publishes source written outside the editor (by a coding agent) through the
+ * same compile, commit and apply steps as a draft save. A revision other than
+ * `expectedRevision` refuses the commit, so the writer must have read the
+ * version it replaces. No draft is involved: open editors learn of the write
+ * as of any other window's, from the storage echo.
+ */
+export function publishSource(
+  scriptId: string,
+  expectedRevision: string | null,
+  buffers: Record<DraftBuffer, string>,
+  context: DraftSaveContext,
+  localScripts: Userscripts
+): Promise<DraftSaveResult> {
+  return publishInOrder(scriptId, () =>
+    saveDraftSnapshot(
+      { scriptId },
+      context,
+      { ...buffers },
+      { ...buffers },
+      localScripts,
+      () => ({ expectedRevision: expectedRevision ?? undefined })
+    )
+  );
+}
+
 export function publishMetadata(
   id: string,
   updates: MetadataUpdates,

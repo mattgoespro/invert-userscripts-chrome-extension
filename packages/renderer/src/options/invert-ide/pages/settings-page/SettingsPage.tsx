@@ -27,6 +27,7 @@ import { StorageUsagePanel } from "./StorageUsagePanel";
 import { ThemePreview } from "./theme-preview/ThemePreview";
 import { DocumentStoragePanel } from "./DocumentStoragePanel";
 import { CodingAgentPanel } from "./CodingAgentPanel";
+import { AgentToolsPanel } from "./AgentToolsPanel";
 import { NumberSettingInput } from "./NumberSettingInput";
 import {
   consumeSettingsSectionRequest,
@@ -426,6 +427,12 @@ export function Settings() {
               description="Inline code suggestions in userscript editors. Press Tab to accept a suggestion."
             >
               <CodingAgentPanel />
+            </SettingsSection>
+            <SettingsSection
+              title="Agent tools"
+              description="Let a coding agent create, update, test and debug userscripts through MCP."
+            >
+              <AgentToolsPanel />
             </SettingsSection>
           </div>
           <div id={SECTION_ANCHORS.build}>

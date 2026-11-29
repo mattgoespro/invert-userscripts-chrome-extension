@@ -31,8 +31,27 @@ export function parseHostRequest(value: unknown): AgentHostRequest | null {
   if (!isRecord(value) || !isId(value.id)) {
     return null;
   }
-  if (value.type === "hello" || value.type === "cancel") {
+  if (
+    value.type === "hello" ||
+    value.type === "cancel" ||
+    value.type === "bridge.start" ||
+    value.type === "bridge.stop"
+  ) {
     return { type: value.type, id: value.id };
+  }
+  if (value.type === "bridge.result") {
+    if (typeof value.ok !== "boolean") {
+      return null;
+    }
+    return value.ok
+      ? { type: "bridge.result", id: value.id, ok: true, result: value.result }
+      : {
+          type: "bridge.result",
+          id: value.id,
+          ok: false,
+          error:
+            typeof value.error === "string" ? value.error : "The tool failed.",
+        };
   }
   if (
     !isCodingAgentProvider(value.provider) ||
