@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { CDN_NAMESPACE, isCdnImportSpecifier } from "./modules/cdn";
 
 export interface CompiledJavascriptTransformOptions {
   shared?: boolean;
@@ -6,21 +7,6 @@ export interface CompiledJavascriptTransformOptions {
 }
 
 const SCRIPTS_MODULE_PREFIX = "scripts/";
-
-/**
- * Bare npm/CDN specifiers (`webfontloader`, `jquery`) are type-only at compile
- * time. Runtime values come from injected `globalModules`, so the import must
- * be stripped rather than left as ESM (invalid in a classic page script).
- */
-function isBarePackageSpecifier(specifier: string): boolean {
-  return (
-    specifier.length > 0 &&
-    !specifier.startsWith(".") &&
-    !specifier.startsWith("/") &&
-    !specifier.startsWith(SCRIPTS_MODULE_PREFIX) &&
-    !specifier.includes(":")
-  );
-}
 
 function getImportedModulePath(
   moduleSpecifier: ts.Expression
@@ -114,23 +100,31 @@ function buildNamedImportBinding(
     : `${importedName}: ${localName}`;
 }
 
-function buildSharedImportReplacement(
+/**
+ * Binds an import to a value already on the page: a shared script's export
+ * namespace, or a CDN library's captured global (`interop` maps a default
+ * import to the library itself unless it is an ES module namespace).
+ */
+function buildImportReplacement(
   statement: ts.ImportDeclaration,
   sourceFile: ts.SourceFile,
-  moduleName: string
+  moduleAccessor: string,
+  interop: boolean
 ): string {
-  const moduleAccessor = getSharedNamespaceAccessor(moduleName);
   const importClause = statement.importClause;
 
   if (!importClause) {
-    return `${moduleAccessor};`;
+    return interop ? "" : `${moduleAccessor};`;
   }
 
   const replacementLines: string[] = [];
 
   if (importClause.name) {
+    const value = interop
+      ? `((value) => value && value.__esModule ? value["default"] : value)(${moduleAccessor})`
+      : `${moduleAccessor}["default"]`;
     replacementLines.push(
-      `const ${importClause.name.getText(sourceFile)} = ${moduleAccessor}["default"];`
+      `const ${importClause.name.getText(sourceFile)} = ${value};`
     );
   }
 
@@ -357,27 +351,37 @@ export function resolveSharedImports(compiledJs: string): string {
 
     const moduleName = getImportedModulePath(statement.moduleSpecifier);
 
-    if (!moduleName) {
-      const specifier = ts.isStringLiteral(statement.moduleSpecifier)
-        ? statement.moduleSpecifier.text
-        : undefined;
-
-      if (specifier && isBarePackageSpecifier(specifier)) {
-        replacements.push({
-          start: statement.getStart(sourceFile),
-          end: statement.getEnd(),
-          text: "",
-        });
-      }
-
+    if (moduleName) {
+      replacements.push({
+        start: statement.getStart(sourceFile),
+        end: statement.getEnd(),
+        text: buildImportReplacement(
+          statement,
+          sourceFile,
+          getSharedNamespaceAccessor(moduleName),
+          false
+        ),
+      });
       continue;
     }
 
-    replacements.push({
-      start: statement.getStart(sourceFile),
-      end: statement.getEnd(),
-      text: buildSharedImportReplacement(statement, sourceFile, moduleName),
-    });
+    const specifier = ts.isStringLiteral(statement.moduleSpecifier)
+      ? statement.moduleSpecifier.text
+      : undefined;
+
+    // Injection runs the library before this script, so the value is there.
+    if (specifier && isCdnImportSpecifier(specifier)) {
+      replacements.push({
+        start: statement.getStart(sourceFile),
+        end: statement.getEnd(),
+        text: buildImportReplacement(
+          statement,
+          sourceFile,
+          `window.${CDN_NAMESPACE}[${JSON.stringify(specifier)}]`,
+          true
+        ),
+      });
+    }
   }
 
   if (replacements.length === 0) {
@@ -474,7 +478,7 @@ function assertNoUnsupportedModuleRuntime(compiledJs: string): void {
     if (ts.isImportDeclaration(node)) {
       const spec = specifierText(node.moduleSpecifier);
       throw new Error(
-        `Unsupported import "${spec}" in userscript output. Only static imports from "scripts/<module>/main" (or "/types") are rewritten for page injection.`
+        `Unsupported import "${spec}" in userscript output. Only static imports from "scripts/<module>/main" (or "/types") and CDN modules imported by their package name (no subpath) are rewritten for page injection.`
       );
     }
 

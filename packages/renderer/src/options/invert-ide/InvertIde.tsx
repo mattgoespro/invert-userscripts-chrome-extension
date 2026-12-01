@@ -22,6 +22,7 @@ import {
   setActiveSidebarTab,
 } from "@/shared/store/slices/ui";
 import { startWorkspaceService } from "@/shared/services/workspace-service";
+import { migrateCdnModuleSelections } from "@/shared/services/cdn-import-migration";
 import { startScriptNavigation } from "@/shared/services/script-navigation";
 import { startAgentBridge } from "@/shared/services/agent-bridge/agent-bridge";
 import {
@@ -136,6 +137,7 @@ export function InvertIde() {
         };
       },
       rebuildStaleArtifacts: async () => {
+        await migrateCdnModuleSelections(store);
         await dispatch(rebuildCompiledUserscripts({ scope: "stale" })).unwrap();
       },
       markReady: () => {

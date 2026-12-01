@@ -51,20 +51,37 @@ test("prepareCompiledJavascript strips type-only imports", () => {
   assert.match(result, /const value = 1;/);
 });
 
-test("prepareCompiledJavascript strips bare CDN/npm imports used for types", () => {
+test("prepareCompiledJavascript binds CDN imports to captured libraries", () => {
   const result = prepareCompiledJavascript(
     [
-      'import WebFont from "webfontloader";',
-      'import $ from "jquery";',
-      "WebFont.load({});",
-      "$.ready();",
+      'import WF from "webfontloader";',
+      'import { load as loadFonts } from "webfontloader";',
+      'import * as $ from "jquery";',
+      'import "@scope/plugin";',
+      'import type { Config } from "webfontloader";',
+      "WF.load({}); loadFonts({}); $.ready();",
     ].join("\n"),
     {}
   );
 
-  assert.doesNotMatch(result, /\bimport\b/);
-  assert.match(result, /WebFont\.load\(\{\}\);/);
-  assert.match(result, /\$\.ready\(\);/);
+  assert.doesNotMatch(result, /import/);
+  assert.match(
+    result,
+    /const WF = \(\(value\) => value && value\.__esModule \? value\["default"\] : value\)\(window\.__INVERT_CDN__\["webfontloader"\]\);/
+  );
+  assert.match(
+    result,
+    /const \{ load: loadFonts \} = window\.__INVERT_CDN__\["webfontloader"\];/
+  );
+  assert.match(result, /const \$ = window\.__INVERT_CDN__\["jquery"\];/);
+  assert.doesNotMatch(result, /@scope\/plugin/);
+});
+
+test("prepareCompiledJavascript rejects CDN subpath imports", () => {
+  assert.throws(
+    () => prepareCompiledJavascript('import fp from "lodash/fp";\nfp();', {}),
+    /Unsupported import "lodash\/fp"/
+  );
 });
 
 test("prepareCompiledJavascript rejects leftover relative imports", () => {

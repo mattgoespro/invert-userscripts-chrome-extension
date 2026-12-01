@@ -50,7 +50,10 @@ export function isGlobalModules(value: unknown): value is GlobalModules {
         (module.packageName === undefined ||
           typeof module.packageName === "string") &&
         (module.typeVersion === undefined ||
-          typeof module.typeVersion === "string")
+          typeof module.typeVersion === "string") &&
+        (module.types === undefined || typeof module.types === "boolean") &&
+        (module.globalName === undefined ||
+          typeof module.globalName === "string")
     )
   );
 }

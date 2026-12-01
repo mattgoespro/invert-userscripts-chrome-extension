@@ -90,7 +90,7 @@ function skipRegex(source: string, start: number): number {
 }
 
 /** Removes comments while leaving strings, templates and regular expressions intact. */
-function stripComments(source: string): string {
+export function stripComments(source: string): string {
   let output = "";
   let index = 0;
   let previousToken = "";

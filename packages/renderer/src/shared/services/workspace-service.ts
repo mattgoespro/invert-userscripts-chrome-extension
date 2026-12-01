@@ -1,8 +1,4 @@
-import {
-  analyzeTypeDeclarations,
-  analyzeUserscriptModule,
-} from "@/sandbox/compiler";
-import type { ModuleManifest } from "@shared/modules/manifest";
+import { analyzeTypeDeclarations } from "@/sandbox/compiler";
 import {
   buildScriptFileUri,
   ensureTypescriptDefaults,
@@ -70,8 +66,6 @@ export function startWorkspaceService(store: AppStore): () => void {
 
   let scheduled: ReturnType<typeof setTimeout> | null = null;
   let lastSignature = "";
-  const manifests: Record<string, ModuleManifest> = {};
-  const pendingAnalysis = new Map<string, string>();
   const declarations: Record<string, { source: string; contents: string }> = {};
   const pendingDeclarations = new Map<string, string>();
   let analysisTimer: ReturnType<typeof setTimeout> | undefined;
@@ -104,38 +98,6 @@ export function startWorkspaceService(store: AppStore): () => void {
           }
         );
       }
-      const source =
-        state.editorDrafts.drafts[script.id]?.typescript ??
-        script.code.source.typescript;
-      if (
-        manifests[script.id]?.source === source ||
-        pendingAnalysis.get(script.id) === source
-      ) {
-        continue;
-      }
-      pendingAnalysis.set(script.id, source);
-      void analyzeUserscriptModule(source).then(
-        (manifest) => {
-          if (!running || pendingAnalysis.get(script.id) !== source) {
-            return;
-          }
-          pendingAnalysis.delete(script.id);
-          manifests[script.id] = manifest;
-          sync();
-        },
-        (error) => {
-          if (pendingAnalysis.get(script.id) === source) {
-            pendingAnalysis.delete(script.id);
-          }
-          console.warn("Module analysis failed:", error);
-        }
-      );
-    }
-    for (const id of Object.keys(manifests)) {
-      if (!state.userscripts.scripts[id]) {
-        delete manifests[id];
-        pendingAnalysis.delete(id);
-      }
     }
     for (const id of Object.keys(declarations)) {
       if (!state.userscripts.scripts[id]) {
@@ -156,7 +118,6 @@ export function startWorkspaceService(store: AppStore): () => void {
         drafts: state.editorDrafts.drafts,
         currentScriptId: state.userscripts.currentScriptId,
         modules: state.modules.modules ?? {},
-        manifests,
         declarations,
       },
       lastSignature
@@ -223,7 +184,6 @@ export function startWorkspaceService(store: AppStore): () => void {
   return () => {
     unsubscribe();
     clearTimeout(analysisTimer);
-    pendingAnalysis.clear();
     pendingDeclarations.clear();
 
     if (scheduled != null) {

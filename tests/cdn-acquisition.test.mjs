@@ -117,15 +117,37 @@ test("temporary transport errors are retried and incompatible transitive ranges 
 test("duplicate modules share declaration ownership until the last reference is removed", async () => {
   const h = harness(async (input) => result(input));
   await h.syncCdnModuleLibs([
-    { id: "one", packageName: "sample", typeVersion: "1" },
-    { id: "two", packageName: "sample", typeVersion: "1" },
+    { id: "one", types: true, packageName: "sample", typeVersion: "1" },
+    { id: "two", types: true, packageName: "sample", typeVersion: "1" },
   ]);
   assert.equal(h.libs.size, 2);
   await h.syncCdnModuleLibs([
-    { id: "two", packageName: "sample", typeVersion: "1" },
+    { id: "two", types: true, packageName: "sample", typeVersion: "1" },
   ]);
   assert.equal(h.libs.size, 2);
   assert.equal(h.disposed.length, 0);
+  await h.syncCdnModuleLibs([]);
+  assert.equal(h.libs.size, 0);
+});
+test("untyped modules declare an any-typed module without fetching", async () => {
+  let fetched = 0;
+  const h = harness(async (input) => {
+    fetched++;
+    return result(input);
+  });
+  await h.syncCdnModuleLibs([
+    { id: "u", types: false, packageName: "@scope/untyped" },
+  ]);
+  assert.equal(fetched, 0);
+  assert.deepEqual(
+    [...h.libs.entries()],
+    [
+      [
+        "file:///invert-cdn/untyped/%40scope%2Funtyped.d.ts",
+        'declare module "@scope/untyped";\n',
+      ],
+    ]
+  );
   await h.syncCdnModuleLibs([]);
   assert.equal(h.libs.size, 0);
 });
@@ -139,13 +161,13 @@ test("a stale acquisition finishing after a newer version cannot replace its dec
       : Promise.resolve(result(input))
   );
   const old = h.syncCdnModuleLibs([
-    { id: "one", packageName: "sample", typeVersion: "1" },
+    { id: "one", types: true, packageName: "sample", typeVersion: "1" },
   ]);
   while (!finish) {
     await new Promise((resolve) => setImmediate(resolve));
   }
   await h.syncCdnModuleLibs([
-    { id: "one", packageName: "sample", typeVersion: "2" },
+    { id: "one", types: true, packageName: "sample", typeVersion: "2" },
   ]);
   finish();
   await old;
@@ -162,8 +184,8 @@ test("one failing module registers the others and still reports the failure", as
   await assert.rejects(
     () =>
       h.syncCdnModuleLibs([
-        { id: "bad", packageName: "bad", typeVersion: "1" },
-        { id: "good", packageName: "good", typeVersion: "1" },
+        { id: "bad", types: true, packageName: "bad", typeVersion: "1" },
+        { id: "good", types: true, packageName: "good", typeVersion: "1" },
       ]),
     /bad package/
   );
@@ -180,8 +202,8 @@ test("every distinct failure is reported", async () => {
   await assert.rejects(
     () =>
       h.syncCdnModuleLibs([
-        { id: "a", packageName: "a", typeVersion: "1" },
-        { id: "b", packageName: "b", typeVersion: "1" },
+        { id: "a", types: true, packageName: "a", typeVersion: "1" },
+        { id: "b", types: true, packageName: "b", typeVersion: "1" },
       ]),
     (error) =>
       error.message.includes("a failed") && error.message.includes("b failed")
@@ -196,13 +218,13 @@ test("a failed refresh keeps existing declarations until acquisition completes",
     return result(input);
   });
   await h.syncCdnModuleLibs([
-    { id: "m", packageName: "sample", typeVersion: "1" },
+    { id: "m", types: true, packageName: "sample", typeVersion: "1" },
   ]);
   offline = true;
   await assert.rejects(
     () =>
       h.syncCdnModuleLibs([
-        { id: "m", packageName: "sample", typeVersion: "2" },
+        { id: "m", types: true, packageName: "sample", typeVersion: "2" },
       ]),
     /offline/
   );
@@ -210,7 +232,7 @@ test("a failed refresh keeps existing declarations until acquisition completes",
   assert.equal(h.disposed.length, 0);
   offline = false;
   await h.syncCdnModuleLibs([
-    { id: "m", packageName: "sample", typeVersion: "2" },
+    { id: "m", types: true, packageName: "sample", typeVersion: "2" },
   ]);
   assert.ok([...h.libs.values()].some((contents) => contents.includes("'2'")));
   await h.syncCdnModuleLibs([]);
@@ -226,13 +248,13 @@ test("a stale failure does not surface after a newer sync", async () => {
       : Promise.resolve(result(input))
   );
   const old = h.syncCdnModuleLibs([
-    { id: "m", packageName: "sample", typeVersion: "1" },
+    { id: "m", types: true, packageName: "sample", typeVersion: "1" },
   ]);
   while (!fail) {
     await new Promise((resolve) => setImmediate(resolve));
   }
   await h.syncCdnModuleLibs([
-    { id: "m", packageName: "sample", typeVersion: "2" },
+    { id: "m", types: true, packageName: "sample", typeVersion: "2" },
   ]);
   fail();
   await old;

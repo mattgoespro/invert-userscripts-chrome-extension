@@ -121,13 +121,21 @@ test("a pasted CDN URL prefills the dialog, and a module can be edited and trace
   await extensionContext.route("https://cdn.jsdelivr.net/npm/**", (route) =>
     route.fulfill({ status: 200, body: "" })
   );
+  await extensionContext.route("https://unpkg.com/@types/**", (route) =>
+    route.fulfill({ status: 200, body: "" })
+  );
   const mod = buildGlobalModule({
     name: "Edit me",
     url: "https://unreachable.invert.test/lib.js",
+    packageName: "edit-me",
+    types: false,
   });
   const script = buildUserscript({
     name: "Consumer",
-    globalModules: [mod.id],
+    code: {
+      source: { typescript: 'import "edit-me";', scss: "" },
+      compiled: { javascript: "", css: "" },
+    },
   });
   await clearStorage(optionsPage);
   await seedStorage(optionsPage, {
@@ -146,6 +154,9 @@ test("a pasted CDN URL prefills the dialog, and a module can be edited and trace
     .fill("https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js");
   await modules.addButton.click();
   await expect(dialog.getByPlaceholder("e.g. Moment.js")).toHaveValue("lodash");
+  await expect(
+    dialog.getByPlaceholder("e.g. moment", { exact: true })
+  ).toHaveValue("lodash");
   await dialog.getByRole("button", { name: "Add Module" }).click();
   await expect(modules.moduleRow("lodash")).toContainText(
     "4.17.21 · cdn.jsdelivr.net · Unused"
@@ -200,6 +211,12 @@ test("cancelling during URL validation doesn't add the module", async ({
   await optionsPage
     .getByPlaceholder(/cdnjs|jsdelivr/i)
     .fill("https://slow-cdn.invert.test/lib.js");
+  await optionsPage
+    .getByPlaceholder("e.g. moment", { exact: true })
+    .fill("abandoned");
+  await optionsPage
+    .getByRole("checkbox", { name: /Type declarations/ })
+    .uncheck();
   const dialog = optionsPage.getByRole("dialog");
   await dialog.getByRole("button", { name: /^Add Module$/i }).click();
   await requested;

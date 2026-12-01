@@ -112,65 +112,27 @@ describe("workspace projection", () => {
     assert.equal(JSON.stringify(input), before);
   });
 
-  it("scopes CDN types from unsaved transitive imports and dirty drafts, excluding unrelated and orphan drafts", () => {
-    const active = buildUserscriptFixture({
-      id: "a",
-      moduleName: "a",
-      globalModules: ["direct"],
-    });
-    const shared = buildUserscriptFixture({
-      id: "s",
-      moduleName: "shared",
-      shared: true,
-      globalModules: ["dependency"],
-      code: { source: { typescript: 'import "scripts/nested/main";' } },
-    });
-    const nested = buildUserscriptFixture({
-      id: "n",
-      moduleName: "nested",
-      shared: true,
-      globalModules: ["nested-module"],
-    });
-    const other = buildUserscriptFixture({
-      id: "o",
-      moduleName: "other",
-      globalModules: ["unrelated"],
-    });
-    const dirtyScript = buildUserscriptFixture({
-      id: "d",
-      moduleName: "dirty",
-      globalModules: ["dirty-module", "no-package"],
-    });
-    const activeDraft = draftFromScript(active);
-    activeDraft.typescript = 'import "scripts/shared/main";';
-    activeDraft.dirty.typescript = true;
-    const dirtyDraft = draftFromScript(dirtyScript);
-    dirtyDraft.dirty.typeDefinitions = true;
-    const modules = Object.fromEntries(
-      [
-        "direct",
-        "dependency",
-        "nested-module",
-        "unrelated",
-        "dirty-module",
-      ].map((id) => [id, buildModuleFixture({ id, packageName: id })])
-    );
-    modules["no-package"] = buildModuleFixture({
-      id: "no-package",
-      packageName: "",
-    });
-    const plan = projectWorkspace(
-      projectionInput([active, shared, nested, other, dirtyScript], {
-        drafts: { a: activeDraft, d: dirtyDraft, orphan: dirtyDraft },
-        modules,
-      })
-    );
-    assert.deepEqual(
-      plan.cdnModules.map((module) => module.id),
-      ["direct", "dependency", "nested-module", "dirty-module"]
-    );
-    assert.equal(files(plan)[0].contents, activeDraft.typescript);
-    assert.equal(files(plan)[0].preserveAttachedBuffer, true);
+  it("projects every enabled CDN module with an import name, typed or not", () => {
+    const script = buildUserscriptFixture({ id: "a", moduleName: "a" });
+    const modules = {
+      typed: buildModuleFixture({ id: "typed", packageName: "typed" }),
+      untyped: buildModuleFixture({
+        id: "untyped",
+        packageName: "untyped",
+        types: false,
+      }),
+      disabled: buildModuleFixture({
+        id: "disabled",
+        packageName: "disabled",
+        enabled: false,
+      }),
+      unnamed: buildModuleFixture({ id: "unnamed", packageName: "" }),
+    };
+    const plan = projectWorkspace(projectionInput([script], { modules }));
+    assert.deepEqual(plan.cdnModules, [
+      { id: "typed", packageName: "typed", types: true },
+      { id: "untyped", packageName: "untyped", types: false },
+    ]);
   });
 
   it("changes model membership on selection/export edits and preserves the existing signature gate", () => {
@@ -310,7 +272,7 @@ describe("workspace invalidation", () => {
     input.declarations.owner = { source: "export {};", contents: "" };
     assert.deepEqual(projectWorkspace(input).typeDefinitionLibs, []);
   });
-  it("includes SCSS and CDN associations even when timestamps are unchanged", () => {
+  it("includes SCSS and CDN module changes even when timestamps are unchanged", () => {
     const script = buildUserscriptFixture();
     const input = projectionInput([script], {
       modules: { m: buildModuleFixture({ id: "m" }) },
@@ -323,11 +285,11 @@ describe("workspace invalidation", () => {
       styles.models.find((model) => model.editor === "styles").contents,
       ".changed {}"
     );
-    script.globalModules = ["m"];
+    input.modules.m = { ...input.modules.m, types: false };
     const cdn = projectWorkspace(input, styles.signature);
     assert.deepEqual(
-      cdn.cdnModules.map((module) => module.id),
-      ["m"]
+      cdn.cdnModules.map((module) => module.types),
+      [false]
     );
   });
   it("ignores metadata that changes no desired model or CDN type", () => {

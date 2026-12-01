@@ -227,18 +227,26 @@ export async function acquirePackageTypes(
 
 export interface CdnModuleInfo {
   id: string;
+  /** The import name; also the @types package when `types` is on. */
   packageName: string;
+  /** false declares the import as `any` instead of fetching declarations. */
+  types: boolean;
   typeVersion?: string;
+}
+
+/** A shorthand ambient module: every import from it is typed `any`. */
+function untypedModuleDeclaration(packageName: string): string {
+  return `declare module ${JSON.stringify(packageName)};\n`;
 }
 
 let syncGeneration = 0;
 let acquisitionController: AbortController | undefined;
 
 /**
- * Syncs CDN module type registrations with the provided list. Callers should
- * pass every configured CDN module (eager global set), not only those attached
- * to the active script — otherwise switching scripts disposes libs and causes
- * brief "cannot find module" diagnostics.
+ * Syncs CDN module type registrations with the provided list. Callers pass
+ * every enabled CDN module: imports, not script settings, select modules, so
+ * any script may import any of them. Untyped modules get an ambient `any`
+ * declaration instead of fetched declarations.
  *
  * Fetching and registration are asynchronous. A module that fails to resolve
  * does not block the others: successes are registered first, then the failure
@@ -259,7 +267,7 @@ export async function syncCdnModuleLibs(
   acquisitionController = controller;
   const settled = await Promise.allSettled(
     modules
-      .filter((module) => module.packageName)
+      .filter((module) => module.packageName && module.types)
       .map((module) =>
         acquirePackageTypes(
           module.packageName,
@@ -273,6 +281,14 @@ export async function syncCdnModuleLibs(
   }
   const failures: unknown[] = [];
   const desired = new Map<string, string>();
+  for (const module of modules) {
+    if (module.packageName && !module.types) {
+      desired.set(
+        `file:///invert-cdn/untyped/${encodeURIComponent(module.packageName)}.d.ts`,
+        untypedModuleDeclaration(module.packageName)
+      );
+    }
+  }
   for (const packageSet of settled) {
     if (packageSet.status === "rejected") {
       failures.push(packageSet.reason);

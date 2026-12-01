@@ -6,7 +6,6 @@ import { useToast } from "@/shared/components/toast/ToastProvider";
 import {
   createKeyedDebouncer,
   rebaseListUpdates,
-  toggleListItem,
   type MetadataUpdates,
 } from "@/shared/services/metadata-edits";
 import {
@@ -19,7 +18,6 @@ const MODULE_NAME_DEBOUNCE_MS = 400;
 export interface ScriptMetadataActions {
   updateScript: (updates: Partial<Userscript>) => Promise<void>;
   updateModuleName: (value: string) => void;
-  toggleModule: (moduleId: string, selected: boolean) => void;
   deleteScript: () => void;
 }
 
@@ -29,7 +27,6 @@ export function useScriptMetadataActions(
 ): ScriptMetadataActions {
   const scriptId = script?.id ?? "";
   const scriptName = script?.name ?? "";
-  const scriptModules = script?.globalModules;
   const scriptUrlPatterns = script?.urlPatterns;
   const dispatch = useAppDispatch();
   const { toast } = useToast();
@@ -68,30 +65,14 @@ export function useScriptMetadataActions(
     (updates: Partial<Userscript>) =>
       publish(
         scriptId,
-        rebaseListUpdates(
-          { urlPatterns: scriptUrlPatterns, globalModules: scriptModules },
-          updates
-        )
+        rebaseListUpdates({ urlPatterns: scriptUrlPatterns }, updates)
       ),
-    [publish, scriptId, scriptModules, scriptUrlPatterns]
+    [publish, scriptId, scriptUrlPatterns]
   );
 
   const updateModuleName = useCallback(
     (value: string) => moduleNameDebouncer.schedule(scriptId, value),
     [moduleNameDebouncer, scriptId]
-  );
-
-  const toggleModule = useCallback(
-    (moduleId: string, selected: boolean) => {
-      void publish(scriptId, (latest) => ({
-        globalModules: toggleListItem(
-          latest.globalModules ?? [],
-          moduleId,
-          selected
-        ),
-      }));
-    },
-    [publish, scriptId]
   );
 
   const deleteScript = useCallback(() => {
@@ -103,5 +84,5 @@ export function useScriptMetadataActions(
     dispatch(deleteUserscript(scriptId));
   }, [dispatch, moduleNameDebouncer, scriptId, scriptName]);
 
-  return { updateScript, updateModuleName, toggleModule, deleteScript };
+  return { updateScript, updateModuleName, deleteScript };
 }

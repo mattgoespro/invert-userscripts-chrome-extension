@@ -14,7 +14,6 @@ import {
   rebaseList,
   rebaseListUpdates,
   resolveMetadataUpdates,
-  toggleListItem,
 } from "../packages/renderer/src/shared/services/metadata-edits.ts";
 import { projectWorkspace } from "../packages/renderer/src/shared/services/workspace-sync-plan.ts";
 import {
@@ -330,12 +329,6 @@ describe("metadata list edits", () => {
       name: "renamed",
       urlPatterns: ["a", "b", "c"],
     });
-  });
-
-  it("toggles without duplicating an item", () => {
-    assert.deepEqual(toggleListItem(["a"], "a", true), ["a"]);
-    assert.deepEqual(toggleListItem(["a"], "b", true), ["a", "b"]);
-    assert.deepEqual(toggleListItem(["a", "b"], "a", false), ["b"]);
   });
 });
 

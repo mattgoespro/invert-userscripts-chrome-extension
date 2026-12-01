@@ -1,9 +1,7 @@
 import { Button } from "@/shared/components/button/Button";
-import { Checkbox } from "@/shared/components/checkbox/Checkbox";
 import { IconButton } from "@/shared/components/icon-button/IconButton";
 import { useAppSelector } from "@/shared/store/hooks";
 import { getDraftOrSavedSource } from "@/shared/store/slices/editor-drafts";
-import { selectEnabledModules } from "@/shared/store/slices/modules";
 import { selectSharedUserscripts } from "@/shared/store/slices/userscripts";
 import {
   getScriptModulePath,
@@ -37,7 +35,7 @@ const TABBABLE_SELECTOR =
 /** Above this many patterns the list gets a search field. */
 const PATTERN_SEARCH_THRESHOLD = 8;
 
-type SectionId = "where" | "when" | "modules" | "share" | "imports";
+type SectionId = "where" | "when" | "share" | "imports";
 
 type ScriptDetailsPanelProps = {
   script: Userscript;
@@ -139,7 +137,6 @@ export function ScriptDetailsPanel({
     () => script.urlPatterns ?? [],
     [script.urlPatterns]
   );
-  const globalModules = useAppSelector(selectEnabledModules);
   const sharedScripts = useAppSelector(selectSharedUserscripts);
   const draftTypescript = useAppSelector(
     (state) => getDraftOrSavedSource(state, script.id).typescript
@@ -303,9 +300,6 @@ export function ScriptDetailsPanel({
 
   const runAt = script.runAt ?? "beforePageLoad";
   const runAtOption = RUN_AT_OPTIONS.find((option) => option.value === runAt);
-  const selectedModuleNames = globalModules
-    .filter((module) => (script.globalModules ?? []).includes(module.id))
-    .map((module) => module.name);
 
   const whereSummary =
     patterns.length === 0
@@ -585,33 +579,6 @@ export function ScriptDetailsPanel({
             <p className="text-xs text-text-muted-strong">
               {runAtOption?.hint}
             </p>
-          </CollapsibleSection>
-
-          <CollapsibleSection
-            title="CDN modules"
-            summary={listSummary(selectedModuleNames, "None")}
-            description="CDN libraries loaded before this script runs."
-            open={openSections.has("modules")}
-            onToggle={() => toggleSection("modules")}
-          >
-            {globalModules.length > 0 ? (
-              <div className="flex flex-col gap-sm">
-                {globalModules.map((module) => (
-                  <Checkbox
-                    key={module.id}
-                    label={module.name}
-                    checked={(script.globalModules ?? []).includes(module.id)}
-                    onChange={(checked) =>
-                      actions.toggleModule(module.id, checked)
-                    }
-                  />
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-text-muted">
-                No modules yet. Add them on the Modules page.
-              </p>
-            )}
           </CollapsibleSection>
 
           <CollapsibleSection

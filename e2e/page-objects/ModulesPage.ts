@@ -26,12 +26,18 @@ export class ModulesPage {
    * Add a global module via the dialog.
    * @param name       - Display name, e.g. "Moment.js"
    * @param url        - CDN URL, e.g. "https://cdn.jsdelivr.net/..."
+   * @param importName - Import name; omitted, the one prefilled from the URL
    */
-  async addModule(name: string, url: string) {
+  async addModule(name: string, url: string, importName?: string) {
     await this.openAddModuleDialog();
 
     await this.page.getByPlaceholder("e.g. Moment.js").fill(name);
     await this.page.getByPlaceholder(/cdnjs|jsdelivr/i).fill(url);
+    if (importName !== undefined) {
+      await this.page
+        .getByPlaceholder("e.g. moment", { exact: true })
+        .fill(importName);
+    }
 
     // Submit with the "Add Module" button inside the dialog
     await this.page

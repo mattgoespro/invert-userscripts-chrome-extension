@@ -5,7 +5,7 @@ import {
   type Userscript,
   type Userscripts,
 } from "@shared/model";
-import { resolveWorkspaceScriptClosure } from "@shared/workspace-closure";
+import { cdnModuleHasTypes } from "@shared/modules/cdn";
 import {
   isDraftDirty,
   type EditorDraft,
@@ -17,7 +17,6 @@ export interface WorkspaceProjectionInput {
   drafts: Record<string, EditorDraft>;
   currentScriptId: string | null | undefined;
   modules: GlobalModules;
-  manifests?: Record<string, import("@shared/modules/manifest").ModuleManifest>;
   declarations?: Record<string, { source: string; contents: string }>;
 }
 
@@ -30,7 +29,12 @@ export interface WorkspaceProjection {
   signature: string;
   models: WorkspaceModel[];
   modulePaths: string[];
-  cdnModules: Array<{ id: string; packageName: string; typeVersion?: string }>;
+  cdnModules: Array<{
+    id: string;
+    packageName: string;
+    types: boolean;
+    typeVersion?: string;
+  }>;
   typeDefinitionLibs: Array<{ id: string; filePath: string; contents: string }>;
 }
 
@@ -44,20 +48,6 @@ export function projectWorkspace(
   const currentScript = currentScriptId
     ? scriptsMap[currentScriptId]
     : undefined;
-  const closureIds = resolveWorkspaceScriptClosure(currentScript, scriptsMap, {
-    manifests: input.manifests,
-    getTypescriptSource: (script) =>
-      getDraftBuffer(script, drafts[script.id], "typescript").contents,
-  });
-  const dirtyDraftIds = Object.entries(drafts)
-    .filter(([, draft]) => isDraftDirty(draft))
-    .map(([scriptId]) => scriptId)
-    .filter((scriptId) => scriptsMap[scriptId] != null);
-  const cdnScopeIds = new Set([
-    ...closureIds,
-    ...(currentScript ? [currentScript.id] : []),
-    ...dirtyDraftIds,
-  ]);
   const models: WorkspaceModel[] = [];
   for (const script of scripts) {
     const isActive = script.id === currentScript?.id;
@@ -92,13 +82,6 @@ export function projectWorkspace(
     }
   }
 
-  const referencedModuleIds = new Set<string>();
-  for (const scriptId of cdnScopeIds) {
-    for (const moduleId of scriptsMap[scriptId]?.globalModules ?? []) {
-      referencedModuleIds.add(moduleId);
-    }
-  }
-
   const desired = {
     models,
     typeDefinitionLibs: scripts.flatMap((script) => {
@@ -116,12 +99,14 @@ export function projectWorkspace(
         : [];
     }),
     modulePaths: scripts.map((script) => getScriptModulePath(script)),
+    // Every enabled module, so any script can import one without a setting.
     cdnModules: Object.values(modules).flatMap((module) =>
-      referencedModuleIds.has(module.id) && module.packageName
+      module.enabled && module.packageName
         ? [
             {
               id: module.id,
               packageName: module.packageName,
+              types: cdnModuleHasTypes(module),
               ...(module.typeVersion
                 ? { typeVersion: module.typeVersion }
                 : {}),

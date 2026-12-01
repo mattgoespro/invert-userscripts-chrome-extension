@@ -16,9 +16,10 @@ import {
 } from "@shared/model";
 import { ChromeSyncStorage, CompiledCodeStorage } from "@shared/storage";
 import { hydrateUserscriptWithCompiled } from "@shared/userscript-hydrate";
+import { CDN_NAMESPACE, collectCdnImportNames } from "@shared/modules/cdn";
 import {
-  collectEnabledCdnModuleIds,
   composeStylesheet,
+  resolveCdnModules,
   selectMatchingScriptsForInjection,
 } from "./injection-plan";
 import { matchesUrlPattern } from "@shared/url-matching";
@@ -263,9 +264,14 @@ async function injectResolvedScripts(
       continue;
     }
     const sources = graph.orderedIds.map((id) => scriptsMap[id]);
-    if (sources.some((item) => item.globalModules.length)) {
+    // Imports decide which libraries run, in source order across the graph.
+    const cdnImportNames = collectCdnImportNames(
+      graph.orderedIds.map((id) => manifests[id])
+    );
+    if (cdnImportNames.length) {
       modules ??= await ChromeSyncStorage.getAllModules();
     }
+    const cdn = resolveCdnModules(cdnImportNames, modules ?? {});
     const assertCurrent = async (): Promise<void> => {
       const frame = await chrome.webNavigation.getFrame({ tabId, frameId: 0 });
       if (
@@ -283,10 +289,10 @@ async function injectResolvedScripts(
             JSON.stringify(current.scriptsMap[source.id]) !==
             JSON.stringify(scriptsMap[source.id])
         ) ||
-        collectEnabledCdnModuleIds(sources, modules ?? {}).some(
-          (id) =>
-            JSON.stringify(current.modulesMap?.[id]) !==
-            JSON.stringify(modules?.[id])
+        cdn.modules.some(
+          (module) =>
+            JSON.stringify(current.modulesMap?.[module.id]) !==
+            JSON.stringify(module)
         )
       ) {
         throw new Error(
@@ -295,18 +301,30 @@ async function injectResolvedScripts(
       }
     };
     let ready = true;
-    for (const moduleId of collectEnabledCdnModuleIds(sources, modules ?? {})) {
+    if (cdn.errors.length) {
+      ready = await run("cdn-imports:" + script.id, script.name, async () => {
+        throw new Error(cdn.errors.join(" "));
+      });
+    }
+    for (const module of ready ? cdn.modules : []) {
       if (
-        !(await run("cdn:" + moduleId, modules![moduleId].name, async () => {
+        !(await run("cdn:" + module.id, module.name, async () => {
           await assertCurrent();
           await oncePerDocument(
             tabId,
             document.documentId,
-            "cdn:" + moduleId + ":" + modules![moduleId].url,
+            "cdn:" +
+              module.id +
+              ":" +
+              module.url +
+              ":" +
+              module.packageName +
+              ":" +
+              (module.globalName ?? ""),
             () =>
               injectCdnModule(
                 tabId,
-                modules![moduleId],
+                module,
                 injectImmediately,
                 document.documentId,
                 assertCurrent
@@ -729,13 +747,54 @@ async function injectCdnModule(
 
   const source = await response.text();
   await assertCurrent?.();
-  await executeInlineMainWorldScript(
-    tabId,
-    source,
-    injectImmediately,
-    documentId
-  );
+  const execute = (code: string): Promise<void> =>
+    executeInlineMainWorldScript(tabId, code, injectImmediately, documentId);
+  // The library runs unwrapped so its top-level declarations stay global.
+  await execute(buildCdnSnapshotScript());
+  await execute(source);
+  await execute(buildCdnCaptureScript(module));
   console.log(`Injected CDN module: ${module.name} into tab ${tabId}`);
+}
+
+const CDN_SNAPSHOT = "__INVERT_CDN_SNAPSHOT__";
+
+function buildCdnSnapshotScript(): string {
+  return `window.${CDN_SNAPSHOT} = Object.getOwnPropertyNames(window);`;
+}
+
+/**
+ * Stores the library under its import name: the configured global, else the
+ * one global it added, else an object of everything it added. A library that
+ * only extends existing globals (a jQuery plugin) is stored as undefined.
+ */
+export function buildCdnCaptureScript(
+  module: Pick<GlobalModule, "name" | "packageName" | "globalName">
+): string {
+  const importName = JSON.stringify(module.packageName ?? module.name);
+  const globalName = JSON.stringify(module.globalName ?? "");
+  const label = JSON.stringify(module.name);
+  return `(() => {
+  const before = new Set(window.${CDN_SNAPSHOT} || []);
+  delete window.${CDN_SNAPSHOT};
+  const globalName = ${globalName};
+  let value;
+  if (globalName) {
+    value = window[globalName];
+    if (value === undefined) {
+      console.warn("[Invert IDE] CDN module " + ${label} + " did not define window." + globalName + ".");
+    }
+  } else {
+    const added = Object.getOwnPropertyNames(window).filter((key) => !before.has(key));
+    if (added.length === 1) {
+      value = window[added[0]];
+    } else if (added.length > 1) {
+      value = Object.fromEntries(added.map((key) => [key, window[key]]));
+    } else {
+      console.warn("[Invert IDE] CDN module " + ${label} + " added no window global. Set its Global name on the Modules page if scripts import a value from it.");
+    }
+  }
+  (window.${CDN_NAMESPACE} = window.${CDN_NAMESPACE} || {})[${importName}] = value;
+})();`;
 }
 
 async function removeInjectedStylesheet(

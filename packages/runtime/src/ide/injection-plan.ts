@@ -1,11 +1,13 @@
 import {
   CompiledCodeEntry,
   getScriptModulePath,
+  GlobalModule,
   GlobalModules,
   Userscript,
   Userscripts,
 } from "@shared/model";
 import { isCompiledArtifactFresh } from "@shared/compile-metadata";
+import { findCdnModuleByImportName } from "@shared/modules/cdn";
 import { selectPageScripts } from "@shared/injection-eligibility";
 import { getSharedImportModuleNames } from "@shared/shared-module-imports";
 import { resolveWorkspaceScriptClosure } from "@shared/workspace-closure";
@@ -178,37 +180,34 @@ export function mergeCompiledCode(
   };
 }
 
+export interface ResolvedCdnModules {
+  modules: GlobalModule[];
+  errors: string[];
+}
+
 /**
- * Returns enabled CDN module IDs in first-seen injection order across the
- * matching userscripts. Disabled or missing modules are skipped.
+ * Maps CDN import names (in injection order) to configured modules. An import
+ * without an enabled module is an error: the script would read `undefined`.
  */
-export function collectEnabledCdnModuleIds(
-  scripts: Userscript[],
+export function resolveCdnModules(
+  importNames: string[],
   modulesMap: GlobalModules
-): string[] {
-  const injectedModules = new Set<string>();
-  const ordered: string[] = [];
-
-  for (const script of scripts) {
-    if (!script.globalModules?.length) {
-      continue;
-    }
-
-    for (const moduleId of script.globalModules) {
-      if (injectedModules.has(moduleId)) {
-        continue;
-      }
-
-      const module = modulesMap[moduleId];
-
-      if (module?.enabled) {
-        ordered.push(moduleId);
-        injectedModules.add(moduleId);
-      }
+): ResolvedCdnModules {
+  const modules: GlobalModule[] = [];
+  const errors: string[] = [];
+  for (const importName of importNames) {
+    const module = findCdnModuleByImportName(modulesMap, importName);
+    if (!module) {
+      errors.push(
+        `No CDN module is imported as "${importName}". Add it on the Modules page.`
+      );
+    } else if (!module.enabled) {
+      errors.push(`The CDN module "${module.name}" is disabled.`);
+    } else {
+      modules.push(module);
     }
   }
-
-  return ordered;
+  return { modules, errors };
 }
 
 /**

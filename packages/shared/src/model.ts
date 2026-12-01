@@ -37,6 +37,10 @@ export interface Userscript {
   shared: boolean;
   moduleName: string;
   sharedScripts: string[];
+  /**
+   * @deprecated CDN modules are injected from the script's imports. Kept so
+   * older records decode; the one-time migration turns entries into imports.
+   */
   globalModules: string[];
   typeDefinitions: string;
   code: {
@@ -63,7 +67,12 @@ export interface GlobalModule {
   name: string;
   url: string;
   enabled: boolean;
+  /** The import name scripts use (`import x from "<packageName>"`). */
   packageName?: string;
+  /** false skips @types acquisition; the import is then typed as `any`. */
+  types?: boolean;
+  /** Window property holding the library, when injection can't infer it. */
+  globalName?: string;
 }
 
 export interface EditorSettings {

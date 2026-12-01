@@ -7,6 +7,7 @@ import {
   getScriptModulePath,
   sanitizeModuleName,
 } from "@shared/model";
+import { insertCdnImports } from "@shared/modules/cdn";
 import { getSharedImportModuleNames } from "@shared/shared-module-imports";
 import { ChromeSyncStorage, CompiledCodeStorage } from "@shared/storage";
 import { normalizeUserscript } from "@shared/userscript-hydrate";
@@ -79,6 +80,11 @@ export const importUserscripts = createAsyncThunk<
           ? existingById.get(replaceScriptId)
           : undefined;
         const moduleName = entry.moduleName.trim();
+        // Older files select CDN modules by id; imports select them now. A
+        // module still without an import name is left to the migration.
+        const selected = entry.globalModuleImports.flatMap((moduleId) =>
+          globalModules[moduleId] ? [globalModules[moduleId]] : []
+        );
 
         return {
           storageRevision: replaced?.storageRevision,
@@ -89,13 +95,18 @@ export const importUserscripts = createAsyncThunk<
           shared: moduleName.length > 0,
           moduleName,
           sharedScripts: [],
-          globalModules: entry.globalModuleImports.filter(
-            (moduleId) => globalModules[moduleId] != null
-          ),
+          globalModules: selected
+            .filter((module) => !module.packageName)
+            .map((module) => module.id),
           typeDefinitions: entry.sources["typescript-declarations"],
           code: {
             source: {
-              typescript: entry.sources.typescript,
+              typescript: insertCdnImports(
+                entry.sources.typescript,
+                selected.flatMap((module) =>
+                  module.packageName ? [module.packageName] : []
+                )
+              ),
               scss: entry.sources.scss,
             },
             compiled: {

@@ -15,6 +15,7 @@ import { setActiveSidebarTab } from "@/shared/store/slices/ui";
 import { selectAllUserscripts } from "@/shared/store/slices/userscripts";
 import { describeError } from "@/shared/utils/error-details";
 import type { GlobalModule, Userscript } from "@shared/model";
+import { cdnModuleHasTypes, getCdnImportNames } from "@shared/modules/cdn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseCdnUrl } from "./cdn-url";
 import { ModuleDialog } from "./ModuleDialog";
@@ -39,18 +40,22 @@ export function ModulesPage() {
   const checkGenerations = useRef<Record<string, number>>({});
 
   const moduleList = useMemo(() => Object.values(modules ?? {}), [modules]);
+  const drafts = useAppSelector((state) => state.editorDrafts.drafts);
+  // Keyed by import name: a script uses a module by importing it.
   const usedBy = useMemo(() => {
     const users: Record<string, Userscript[]> = {};
     for (const script of Object.values(scripts ?? {})) {
-      for (const moduleId of script.globalModules ?? []) {
-        (users[moduleId] ??= []).push(script);
+      const source =
+        drafts[script.id]?.typescript ?? script.code.source.typescript;
+      for (const importName of getCdnImportNames(source)) {
+        (users[importName] ??= []).push(script);
       }
     }
     return users;
-  }, [scripts]);
+  }, [scripts, drafts]);
 
   const typesFingerprint = moduleList
-    .filter((module) => module.packageName)
+    .filter(cdnModuleHasTypes)
     .map(
       (module) =>
         `${module.id}:${module.packageName}:${module.typeVersion ?? "latest"}`
@@ -60,7 +65,7 @@ export function ModulesPage() {
 
   const checkTypes = useCallback(
     async (module: GlobalModule): Promise<void> => {
-      if (!module.packageName) {
+      if (!cdnModuleHasTypes(module) || !module.packageName) {
         return;
       }
       const generations = checkGenerations.current;
@@ -174,9 +179,13 @@ export function ModulesPage() {
               <ModuleRow
                 key={module.id}
                 module={module}
-                usedBy={usedBy[module.id] ?? []}
+                usedBy={
+                  module.packageName ? (usedBy[module.packageName] ?? []) : []
+                }
                 typesValidation={
-                  module.packageName ? typesValidation[module.id] : undefined
+                  cdnModuleHasTypes(module)
+                    ? typesValidation[module.id]
+                    : undefined
                 }
                 expanded={expandedId === module.id}
                 onExpandedChange={(expanded) =>

@@ -1,6 +1,7 @@
 import { Button } from "@/shared/components/button/Button";
 import { Switch } from "@/shared/components/switch/Switch";
 import type { GlobalModule, Userscript } from "@shared/model";
+import { cdnModuleHasTypes } from "@shared/modules/cdn";
 import clsx from "clsx";
 import { ChevronRightIcon, LoaderCircleIcon } from "lucide-react";
 import { useId } from "react";
@@ -41,6 +42,7 @@ export function ModuleRow({
 }: ModuleRowProps) {
   const detailsId = useId();
   const { host, version } = parseCdnUrl(module.url);
+  const hasTypes = cdnModuleHasTypes(module);
   const typesFailed = typesValidation?.status === "error";
   const checking = typesValidation?.status === "checking";
   const usage =
@@ -103,9 +105,19 @@ export function ModuleRow({
           <dd className="font-mono text-xs leading-5 wrap-anywhere text-text-muted">
             {module.url}
           </dd>
+          <dt className={termClass}>Import</dt>
+          <dd className="font-mono text-xs leading-5 wrap-anywhere text-text-muted">
+            {module.packageName ? (
+              `import … from "${module.packageName}"`
+            ) : (
+              <span className="text-error-accent">
+                No import name. Edit the module to set one.
+              </span>
+            )}
+          </dd>
           <dt className={termClass}>Types</dt>
           <dd className="text-text-muted">
-            {module.packageName ? (
+            {hasTypes ? (
               <span
                 className={clsx(
                   "font-mono text-xs wrap-anywhere",
@@ -116,7 +128,7 @@ export function ModuleRow({
                 {module.typeVersion && `@${module.typeVersion}`}
               </span>
             ) : (
-              "No types"
+              "None, imports are typed as any"
             )}
             {typesFailed && (
               <span className="block text-xs text-error-accent">
@@ -127,7 +139,7 @@ export function ModuleRow({
           <dt className={termClass}>Used by</dt>
           <dd className="flex flex-wrap gap-1 text-text-muted">
             {usedBy.length === 0
-              ? "No scripts. Add it from a script’s details panel."
+              ? "No scripts import it."
               : usedBy.map((script) => (
                   <Button
                     key={script.id}
@@ -148,7 +160,7 @@ export function ModuleRow({
           >
             Edit
           </Button>
-          {module.packageName && (
+          {hasTypes && (
             <Button
               variant="secondary"
               onClick={onCheckTypes}

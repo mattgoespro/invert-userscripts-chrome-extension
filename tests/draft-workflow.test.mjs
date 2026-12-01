@@ -31,10 +31,8 @@ import * as draftActions from "../packages/renderer/src/shared/store/slices/edit
 import * as compileMetadata from "../packages/shared/src/compile-metadata.ts";
 import * as transfer from "../packages/renderer/src/shared/store/slices/userscripts/transfer.userscripts.ts";
 import { PrettierFormatter } from "../packages/renderer/src/sandbox/formatter.ts";
-import {
-  rebaseListUpdates,
-  toggleListItem,
-} from "../packages/renderer/src/shared/services/metadata-edits.ts";
+import { rebaseListUpdates } from "../packages/renderer/src/shared/services/metadata-edits.ts";
+import * as cdn from "../packages/shared/src/modules/cdn.ts";
 import { buildUserscriptFixture } from "./helpers/fixtures.mjs";
 
 // Load unmodified thunk/reducer bodies with explicit production dependency
@@ -228,6 +226,7 @@ function harness(count = 1) {
       "./actions.publication": publicationActions,
       "../../../services/userscript-publication": publication,
       "@shared/model": model,
+      "@shared/modules/cdn": cdn,
       "@shared/shared-module-imports": imports,
       "@shared/storage": {
         ChromeSyncStorage: sourceStorage,
@@ -607,7 +606,10 @@ describe("derived result acceptance", () => {
     const rebuilt = await h.store
       .dispatch(h.thunks.rebuildCompiledUserscripts({ scope: "stale" }))
       .unwrap();
-    assert.deepEqual(Array.from(rebuilt, (script) => script.id), [h.id]);
+    assert.deepEqual(
+      Array.from(rebuilt, (script) => script.id),
+      [h.id]
+    );
     assert.match(h.artifacts[h.id].javascript, /export \{\}/);
 
     h.artifacts[h.id] = {
@@ -618,7 +620,10 @@ describe("derived result acceptance", () => {
     const again = await h.store
       .dispatch(h.thunks.rebuildCompiledUserscripts({ scope: "stale" }))
       .unwrap();
-    assert.deepEqual(Array.from(again, (script) => script.id), []);
+    assert.deepEqual(
+      Array.from(again, (script) => script.id),
+      []
+    );
   });
 
   it("retries bulk cache discovery when a save publishes during its storage read", async () => {
@@ -1412,26 +1417,22 @@ describe("draft save baselines and ownership", () => {
     );
   });
 
-  it("toggles modules quickly without losing either selection", async () => {
+  it("applies concurrent updaters to the latest script", async () => {
     const h = harness();
-    h.sources[h.id].globalModules = [];
-    const toggle = (moduleId) =>
+    h.sources[h.id].urlPatterns = [];
+    const add = (pattern) =>
       h.store
         .dispatch(
           h.thunks.updateUserscript({
             id: h.id,
             updates: (latest) => ({
-              globalModules: toggleListItem(
-                latest.globalModules ?? [],
-                moduleId,
-                true
-              ),
+              urlPatterns: [...(latest.urlPatterns ?? []), pattern],
             }),
           })
         )
         .unwrap();
-    await Promise.all([toggle("one"), toggle("two")]);
-    assert.deepEqual([...h.sources[h.id].globalModules], ["one", "two"]);
+    await Promise.all([add("one"), add("two")]);
+    assert.deepEqual([...h.sources[h.id].urlPatterns], ["one", "two"]);
   });
 });
 

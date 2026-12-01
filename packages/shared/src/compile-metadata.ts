@@ -9,8 +9,9 @@ import { sha256 } from "./storage/sync/revision-codec";
 /**
  * Bump when compiled output or its module analysis changes meaning, so stored
  * builds are rebuilt. 3: imports from `scripts/<module>/types` are type-only.
+ * 4: CDN imports bind to the captured library instead of being stripped.
  */
-export const COMPILER_CONTRACT_VERSION = 3;
+export const COMPILER_CONTRACT_VERSION = 4;
 
 export interface CompiledOutputBuildOptions {
   compilerContractVersion?: number;

@@ -46,12 +46,17 @@ function manifestFor(script, imports = []) {
   return {
     version: 1,
     source: script.code.source.typescript,
-    imports: imports.map((dependency) => ({
-      specifier: getScriptModulePath(dependency),
-      modulePath: getScriptModulePath(dependency),
-      runtime: true,
-      target: "main",
-    })),
+    // A string is a CDN import name; a script is a shared dependency.
+    imports: imports.map((dependency) =>
+      typeof dependency === "string"
+        ? { specifier: dependency, runtime: true }
+        : {
+            specifier: getScriptModulePath(dependency),
+            modulePath: getScriptModulePath(dependency),
+            runtime: true,
+            target: "main",
+          }
+    ),
     diagnostics: [],
   };
 }
@@ -388,14 +393,14 @@ async function sharedRuntime(tabId) {
   const library = buildModuleFixture({
     id: "lib-" + tabId,
     url: "https://cdn.example.com/lib-" + tabId + ".js",
+    packageName: "lib-" + tabId,
   });
   const consumer = (id, runAt) =>
     buildUserscriptFixture({
       id,
       moduleName: id,
       runAt,
-      globalModules: [library.id],
-      code: { source: { typescript: 'import "' + id + '";' } },
+      code: { source: { typescript: 'import "' + library.packageName + '";' } },
     });
   const before = consumer("before-" + tabId, "beforePageLoad");
   const after = consumer("after-" + tabId, "afterPageLoad");
@@ -409,8 +414,14 @@ async function sharedRuntime(tabId) {
     },
     artifacts: {
       [shared.id]: await artifactFor(shared, "sharedRun();", ""),
-      [before.id]: await artifactFor(before, "beforeRun();", "", [shared]),
-      [after.id]: await artifactFor(after, "afterRun();", "", [shared]),
+      [before.id]: await artifactFor(before, "beforeRun();", "", [
+        shared,
+        library.packageName,
+      ]),
+      [after.id]: await artifactFor(after, "afterRun();", "", [
+        shared,
+        library.packageName,
+      ]),
     },
   };
 }

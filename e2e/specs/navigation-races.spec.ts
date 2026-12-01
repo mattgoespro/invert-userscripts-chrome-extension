@@ -48,18 +48,19 @@ for (const change of ["disable", "navigate"] as const) {
       name: "Slow module",
       url: origin + "/slow.js",
       enabled: true,
-      packageName: "",
+      packageName: "slow",
+      types: false,
     });
     const code = 'document.documentElement.setAttribute("data-delayed","ran");';
+    const source = 'import "slow";\n' + code;
     const script = buildUserscript({
       name: "Delayed injection",
       shared: false,
       enabled: true,
       moduleName: "",
-      globalModules: [module.id],
       urlPatterns: [origin + "/first"],
       code: {
-        source: { typescript: code, scss: "html { opacity: 0.5; }" },
+        source: { typescript: source, scss: "html { opacity: 0.5; }" },
         compiled: { javascript: "", css: "" },
       },
     });

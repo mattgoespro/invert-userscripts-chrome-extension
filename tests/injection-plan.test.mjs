@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   collectCompiledCodeScriptIds,
-  collectEnabledCdnModuleIds,
   collectSharedScriptIdsToInject,
   mergeCompiledCode,
   selectMatchingScriptsForInjection,
   sharedDependenciesAreFresh,
   composeStylesheet,
+  resolveCdnModules,
 } from "../packages/runtime/src/ide/injection-plan.ts";
+import { collectCdnImportNames } from "../packages/shared/src/modules/cdn.ts";
 import {
   buildModuleFixture,
   buildUserscriptFixture,
@@ -154,27 +155,54 @@ test("mergeCompiledCode overlays local compiled payloads and keeps missing field
   assert.notEqual(merged, script);
 });
 
-test("collectEnabledCdnModuleIds dedupes and skips disabled/missing modules", () => {
-  const scripts = [
-    buildUserscriptFixture({
-      id: "a",
-      globalModules: ["mod-1", "mod-2", "missing"],
-    }),
-    buildUserscriptFixture({
-      id: "b",
-      globalModules: ["mod-2", "mod-3"],
-    }),
-  ];
-  const modulesMap = {
-    "mod-1": buildModuleFixture({ id: "mod-1", enabled: true }),
-    "mod-2": buildModuleFixture({ id: "mod-2", enabled: false }),
-    "mod-3": buildModuleFixture({ id: "mod-3", enabled: true }),
-  };
+test("collectCdnImportNames keeps first-seen runtime CDN imports only", () => {
+  const manifest = (imports) => ({
+    version: 1,
+    source: "",
+    imports,
+    diagnostics: [],
+  });
+  assert.deepEqual(
+    collectCdnImportNames([
+      manifest([
+        { specifier: "jquery", runtime: true },
+        {
+          specifier: "scripts/util/main",
+          modulePath: "util",
+          target: "main",
+          runtime: true,
+        },
+        { specifier: "types-only", runtime: false },
+      ]),
+      undefined,
+      manifest([
+        { specifier: "jquery-plugin", runtime: true },
+        { specifier: "jquery", runtime: true },
+        { specifier: "lodash/fp", runtime: true },
+      ]),
+    ]),
+    ["jquery", "jquery-plugin"]
+  );
+});
 
-  assert.deepEqual(collectEnabledCdnModuleIds(scripts, modulesMap), [
-    "mod-1",
-    "mod-3",
-  ]);
+test("resolveCdnModules maps import names and reports missing or disabled modules", () => {
+  const modulesMap = {
+    "mod-1": buildModuleFixture({ id: "mod-1", packageName: "one" }),
+    "mod-2": buildModuleFixture({
+      id: "mod-2",
+      name: "Two",
+      packageName: "two",
+      enabled: false,
+    }),
+  };
+  const resolved = resolveCdnModules(["one", "two", "three"], modulesMap);
+  assert.deepEqual(
+    resolved.modules.map((module) => module.id),
+    ["mod-1"]
+  );
+  assert.equal(resolved.errors.length, 2);
+  assert.match(resolved.errors[0], /"Two" is disabled/);
+  assert.match(resolved.errors[1], /No CDN module is imported as "three"/);
 });
 
 test("collectSharedScriptIdsToInject keeps first-seen order and ignores non-shared entries", () => {

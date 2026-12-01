@@ -12,15 +12,6 @@ export function resolveMetadataUpdates(
   return typeof updates === "function" ? updates(latest) : updates;
 }
 
-export function toggleListItem(
-  list: string[],
-  item: string,
-  selected: boolean
-): string[] {
-  const without = list.filter((existing) => existing !== item);
-  return selected ? [...without, item] : without;
-}
-
 /** Apply the difference between `base` and `next` to the latest stored list. */
 export function rebaseList(
   base: string[],
@@ -39,8 +30,8 @@ export function rebaseList(
   return [...kept, ...added];
 }
 
-type ListField = "urlPatterns" | "globalModules";
-const LIST_FIELDS: ListField[] = ["urlPatterns", "globalModules"];
+type ListField = "urlPatterns";
+const LIST_FIELDS: ListField[] = ["urlPatterns"];
 
 /** Turn whole lists computed from `rendered` into edits of the latest lists. */
 export function rebaseListUpdates(
