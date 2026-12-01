@@ -208,6 +208,25 @@ const ambientTypeDefinitionEntries = new Map<
 >();
 
 /**
+ * Monaco opens an extra lib as a model when it shows a location inside it (a
+ * diagnostic's related information, go to definition), and the TypeScript
+ * worker reads a model in preference to the extra lib at the same path. Such a
+ * model would pin the declarations at the version it was opened with, so keep
+ * it in step with the lib, or close it with the lib.
+ */
+function syncLibModel(filePath: string, contents: string | null): void {
+  const model = monaco.editor.getModel(monaco.Uri.parse(filePath));
+  if (!model || model.isDisposed()) {
+    return;
+  }
+  if (contents === null) {
+    model.dispose();
+  } else if (model.getValue() !== contents) {
+    model.setValue(contents);
+  }
+}
+
+/**
  * Reconciles owner-local declarations. The real `types.d.ts` models retain
  * public exports; the TypeScript worker binds these extra libs privately to
  * their own main module (see `module-boundaries.ts`).
@@ -220,6 +239,7 @@ export function syncAmbientTypeDefinitionLibs(
   for (const [id, entry] of ambientTypeDefinitionEntries) {
     if (!currentIds.has(id)) {
       entry.disposable.dispose();
+      syncLibModel(entry.filePath, null);
       ambientTypeDefinitionEntries.delete(id);
     }
   }
@@ -237,12 +257,16 @@ export function syncAmbientTypeDefinitionLibs(
 
     if (existing) {
       existing.disposable.dispose();
+      if (existing.filePath !== lib.filePath) {
+        syncLibModel(existing.filePath, null);
+      }
     }
 
     const disposable = tsContribution.typescriptDefaults.addExtraLib(
       lib.contents,
       lib.filePath
     );
+    syncLibModel(lib.filePath, lib.contents);
 
     ambientTypeDefinitionEntries.set(lib.id, {
       disposable,

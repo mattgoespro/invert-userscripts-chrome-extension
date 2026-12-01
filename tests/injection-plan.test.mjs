@@ -7,6 +7,7 @@ import {
   mergeCompiledCode,
   selectMatchingScriptsForInjection,
   sharedDependenciesAreFresh,
+  composeStylesheet,
 } from "../packages/runtime/src/ide/injection-plan.ts";
 import {
   buildModuleFixture,
@@ -282,4 +283,16 @@ test("sharedDependenciesAreFresh is false when a nested shared import is missing
   const scriptsMap = { mid, page };
 
   assert.equal(sharedDependenciesAreFresh(page, scriptsMap, {}), false);
+});
+
+test("a script's stylesheet carries its imported scripts' CSS first", () => {
+  const css = { base: ".a {}", empty: "  ", consumer: ".b {}" };
+  assert.equal(
+    composeStylesheet(["base", "empty", "consumer"], (id) => css[id]),
+    ".a {}\n.b {}"
+  );
+  assert.equal(
+    composeStylesheet(["empty"], (id) => css[id]),
+    ""
+  );
 });

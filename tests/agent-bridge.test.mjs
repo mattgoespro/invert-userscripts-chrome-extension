@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -9,14 +15,21 @@ import { BRIDGE_TOOLS } from "../packages/agent-host/src/bridge-tools.ts";
 import { LineReader } from "../packages/agent-host/src/framing.ts";
 import {
   callBridge,
+  callIde,
   handleMcpMessage,
+  resetIdeLaunch,
 } from "../packages/agent-host/src/mcp.ts";
+import {
+  readExtensionId,
+  waitForBridge,
+} from "../packages/agent-host/src/ide-launch.ts";
 import { bridgeConnectionFile } from "../packages/agent-host/src/paths.ts";
 import { parseHostRequest } from "../packages/agent-host/src/validate.ts";
 import {
   ConsoleBuffer,
   consoleEntryFromEvent,
 } from "../packages/renderer/src/shared/services/agent-bridge/console-entries.ts";
+import { unsavedEditsOf } from "../packages/renderer/src/shared/services/agent-bridge/unsaved-edits.ts";
 import {
   AgentToolError,
   expectedRevisionArg,
@@ -258,4 +271,122 @@ test("tool arguments refuse unsafe or malformed values", () => {
     () => optionalUrlPatterns({ urlPatterns: [] }, valid),
     AgentToolError
   );
+});
+
+test("unsaved edits list only the buffers the user changed", () => {
+  const draft = {
+    typescript: "edited",
+    scss: "saved",
+    typeDefinitions: "",
+    dirty: { typescript: true, scss: false, typeDefinitions: false },
+  };
+  assert.deepEqual(unsavedEditsOf(draft), { typescript: "edited" });
+  assert.deepEqual(unsavedEditsOf(undefined), {});
+});
+
+function fakeLauncher(results, { opens = true, started = true } = {}) {
+  const calls = [];
+  const launcher = {
+    opened: 0,
+    waited: 0,
+    time: 0,
+    call: async (tool) => {
+      calls.push(tool);
+      return results.shift();
+    },
+    open: async () => {
+      launcher.opened += 1;
+      return opens;
+    },
+    waitForBridge: async () => {
+      launcher.waited += 1;
+      return started;
+    },
+    now: () => launcher.time,
+  };
+  return { launcher, calls };
+}
+const down = { ok: false, error: "down", unreachable: true };
+
+test("an unreachable IDE is opened once and the calls retried", async () => {
+  resetIdeLaunch();
+  const { launcher, calls } = fakeLauncher([
+    down,
+    down,
+    { ok: true, result: 1 },
+    { ok: true, result: 2 },
+  ]);
+  const outcomes = await Promise.all([
+    callIde("list_scripts", {}, launcher),
+    callIde("list_tabs", {}, launcher),
+  ]);
+  assert.deepEqual(
+    outcomes.map((outcome) => outcome.ok),
+    [true, true]
+  );
+  assert.equal(launcher.opened, 1);
+  assert.equal(calls.length, 4);
+
+  // A later outage, past the reopen window, opens the IDE again.
+  const later = fakeLauncher([down, { ok: true }]).launcher;
+  later.time = 120_000;
+  await callIde("list_scripts", {}, later);
+  assert.equal(later.opened, 1);
+});
+
+test("reachable calls and failed opens never retry", async () => {
+  resetIdeLaunch();
+  const reachable = fakeLauncher([{ ok: false, error: "No userscript" }]);
+  assert.equal(
+    (await callIde("get_script", {}, reachable.launcher)).error,
+    "No userscript"
+  );
+  assert.equal(reachable.launcher.opened, 0);
+
+  resetIdeLaunch();
+  const closed = fakeLauncher([down], { opens: false });
+  assert.equal(
+    (await callIde("get_script", {}, closed.launcher)).error,
+    "down"
+  );
+  assert.equal(closed.launcher.waited, 0);
+
+  resetIdeLaunch();
+  const off = fakeLauncher([down], { started: false });
+  const outcome = await callIde("get_script", {}, off.launcher);
+  assert.match(outcome.error, /did not start within 30 seconds/);
+  assert.equal(off.calls.length, 1);
+});
+
+test("the extension id comes from the host manifest's allowed origin", () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "invert-manifest-"));
+  const file = path.join(directory, "host.json");
+  try {
+    writeFileSync(
+      file,
+      JSON.stringify({
+        allowed_origins: [
+          "chrome-extension://odebcojfkjmpakmhhihdddfaodkohcfp/",
+        ],
+      })
+    );
+    assert.equal(readExtensionId(file), "odebcojfkjmpakmhhihdddfaodkohcfp");
+    writeFileSync(file, JSON.stringify({ allowed_origins: ["https://x/"] }));
+    assert.equal(readExtensionId(file), null);
+    assert.equal(readExtensionId(path.join(directory, "missing.json")), null);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("waiting for the bridge ends when its connection file appears", async () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "invert-wait-"));
+  const file = path.join(directory, "bridge.json");
+  try {
+    assert.equal(await waitForBridge(60, file, 20), false);
+    setTimeout(() => writeFileSync(file, "{}"), 30);
+    assert.equal(await waitForBridge(2_000, file, 10), true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

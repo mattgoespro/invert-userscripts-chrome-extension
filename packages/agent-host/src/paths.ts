@@ -27,6 +27,34 @@ export function stateDirectory(): string {
   return path.join(os.homedir(), ".local", "share", "invert-ide", "agent-host");
 }
 
+/**
+ * The Native Messaging manifest `pnpm agent-host:install` writes; its allowed
+ * origin names the extension. Mirrors the installer's paths.
+ */
+export function hostManifestFile(): string {
+  const file = "com.invert.agent_host.json";
+  if (process.platform === "win32") {
+    return path.join(stateDirectory(), file);
+  }
+  return process.platform === "darwin"
+    ? path.join(
+        os.homedir(),
+        "Library",
+        "Application Support",
+        "Google",
+        "Chrome",
+        "NativeMessagingHosts",
+        file
+      )
+    : path.join(
+        os.homedir(),
+        ".config",
+        "google-chrome",
+        "NativeMessagingHosts",
+        file
+      );
+}
+
 /** The pipe the host listens on: one per OS user. */
 export function bridgeEndpoint(directory: string): string {
   if (process.platform === "win32") {

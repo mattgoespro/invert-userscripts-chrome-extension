@@ -1,24 +1,22 @@
 import { Userscripts } from "@shared/model";
 import { ChromeSyncStorage } from "@shared/storage";
-import { matchesUrlPattern } from "@shared/url-matching";
-import { isInjectablePage } from "@shared/injection-eligibility";
+import {
+  isInjectablePage,
+  selectPageScripts,
+} from "@shared/injection-eligibility";
 
 export function countMatchingScripts(
   url: string,
   scriptsMap: Userscripts
 ): number {
-  if (!isInjectablePage(url)) {
-    return 0;
-  }
-  return Object.values(scriptsMap).filter((script) =>
-    matchesUrlPattern(url, script.urlPatterns)
-  ).length;
+  return selectPageScripts(scriptsMap, url).length;
 }
 
 /**
  * Updates the extension badge text and color for a specific tab based on
  * how many userscripts match the tab's URL. The count includes all matching
- * scripts (enabled and disabled).
+ * scripts (enabled and disabled), but not shared scripts, which run only
+ * where they are imported.
  *
  * @param tabId - The ID of the tab to update the badge for
  * @param url - The URL of the tab to match against script URL patterns

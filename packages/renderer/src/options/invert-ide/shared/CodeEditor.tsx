@@ -16,6 +16,7 @@ import {
   buildModelUri,
   disposeDetachedModel,
   getOrCreateDetachedModel,
+  isReplacingWorkspaceModel,
 } from "@packages/monaco";
 import * as monaco from "monaco-editor";
 import { useEffect, useRef } from "react";
@@ -224,6 +225,12 @@ export function CodeEditor(props: CodeEditorProps) {
     onEditorReadyRef.current?.(editorInstance);
 
     const disposable = model.onDidChangeContent(() => {
+      // The workspace writes saved or draft text into the model; only the
+      // user's edits are modifications. The model may also convert that
+      // text's line endings, which must not read as an edit either.
+      if (isReplacingWorkspaceModel(model)) {
+        return;
+      }
       onCodeModifiedRef.current?.(model.getValue());
     });
 

@@ -6,6 +6,12 @@ import {
 } from "./model";
 import { sha256 } from "./storage/sync/revision-codec";
 
+/**
+ * Bump when compiled output or its module analysis changes meaning, so stored
+ * builds are rebuilt. 3: imports from `scripts/<module>/types` are type-only.
+ */
+export const COMPILER_CONTRACT_VERSION = 3;
+
 export interface CompiledOutputBuildOptions {
   compilerContractVersion?: number;
   sourceDigest?: string;

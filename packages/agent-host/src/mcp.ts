@@ -2,7 +2,8 @@
  * Invert IDE MCP server: lets a coding agent (Claude Code, Codex, Cursor)
  * create, update, test and debug userscripts. It speaks MCP over stdio and
  * relays each tool call over the bridge pipe to the agent host of an open IDE
- * window, which answers it.
+ * window, which answers it. With no IDE window open, it opens the IDE in Chrome
+ * and retries.
  *
  *   claude mcp add invert-ide -- node <checkout>/packages/agent-host/src/mcp.ts
  *
@@ -15,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import type { AgentBridgeToolName } from "../../shared/src/agent-host-protocol.ts";
 import { BRIDGE_TOOLS, isBridgeToolName } from "./bridge-tools.ts";
 import { encodeLine, LineReader } from "./framing.ts";
+import { openInChrome, readExtensionId, waitForBridge } from "./ide-launch.ts";
 import {
   bridgeConnectionFile,
   stateDirectory,
@@ -24,9 +26,15 @@ import {
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_LINE_CHARS = 4_000_000;
 const CALL_TIMEOUT_MS = 150_000;
+/** The IDE loads its editor and starts the agent host before serving. */
+const IDE_START_TIMEOUT_MS = 30_000;
+/** Calls in this window wait for the tab already opened instead of another. */
+const REOPEN_AFTER_MS = 60_000;
 
 const UNREACHABLE =
-  "Invert IDE is not reachable. Open the IDE (the extension's options page) in Chrome and turn on Settings > Coding agent > Agent tools. The agent host must be installed with pnpm agent-host:install.";
+  "Invert IDE is not reachable. Open the IDE (the extension's options page) in Chrome and turn on Agent tools under Settings > Coding agent. The agent host must be installed with pnpm agent-host:install.";
+const NOT_STARTED =
+  "Opened Invert IDE in Chrome, but its agent tools did not start within 30 seconds. Turn on Agent tools under Settings > Coding agent in the IDE, then call the tool again.";
 
 const INSTRUCTIONS = `Invert IDE manages TypeScript/SCSS userscripts that Chrome injects into pages matching their URL patterns.
 Workflow: list_scripts, then get_script for source and revision. Change it with update_script, passing that revision as expectedRevision; re-read after each update, because the revision changes. Check types and the build with get_diagnostics. To test, enable the script and call test_script, then inspect the page with inspect_dom or evaluate and read later output with read_console.
@@ -38,7 +46,15 @@ interface ToolOutcome {
   ok: boolean;
   result?: unknown;
   error?: string;
+  /** No IDE window serves the bridge. */
+  unreachable?: boolean;
 }
+
+const unreachable: ToolOutcome = {
+  ok: false,
+  error: UNREACHABLE,
+  unreachable: true,
+};
 
 function readConnection(): BridgeConnection | null {
   try {
@@ -60,7 +76,7 @@ export function callBridge(
   connection: BridgeConnection | null = readConnection()
 ): Promise<ToolOutcome> {
   if (!connection) {
-    return Promise.resolve({ ok: false, error: UNREACHABLE });
+    return Promise.resolve(unreachable);
   }
   return new Promise((resolve) => {
     let settled = false;
@@ -109,9 +125,67 @@ export function callBridge(
         }
       }
     });
-    socket.on("error", () => finish({ ok: false, error: UNREACHABLE }));
-    socket.on("close", () => finish({ ok: false, error: UNREACHABLE }));
+    socket.on("error", () => finish(unreachable));
+    socket.on("close", () => finish(unreachable));
   });
+}
+
+export interface IdeLauncher {
+  call: typeof callBridge;
+  /** Opens the IDE; false when it cannot be opened from here. */
+  open: () => Promise<boolean>;
+  waitForBridge: (timeoutMs: number) => Promise<boolean>;
+  now: () => number;
+}
+
+async function openIde(): Promise<boolean> {
+  const extensionId = readExtensionId();
+  return extensionId
+    ? openInChrome(`chrome-extension://${extensionId}/options.html`)
+    : false;
+}
+
+const defaultLauncher: IdeLauncher = {
+  call: callBridge,
+  open: openIde,
+  waitForBridge,
+  now: Date.now,
+};
+
+let opening: { promise: Promise<boolean>; at: number } | undefined;
+
+/** Forgets the last opened tab; for tests. */
+export function resetIdeLaunch(): void {
+  opening = undefined;
+}
+
+/**
+ * Calls a tool, opening the IDE first when no IDE window serves the bridge.
+ * Concurrent calls share one tab, and a tab opened a moment ago is waited
+ * for rather than opened again.
+ */
+export async function callIde(
+  tool: AgentBridgeToolName,
+  args: Record<string, unknown>,
+  launcher: IdeLauncher = defaultLauncher
+): Promise<ToolOutcome> {
+  const first = await launcher.call(tool, args);
+  if (!first.unreachable) {
+    return first;
+  }
+  if (!opening || launcher.now() - opening.at > REOPEN_AFTER_MS) {
+    opening = { promise: launcher.open(), at: launcher.now() };
+  }
+  if (!(await opening.promise)) {
+    return first;
+  }
+  if (!(await launcher.waitForBridge(IDE_START_TIMEOUT_MS))) {
+    return { ok: false, error: NOT_STARTED, unreachable: true };
+  }
+  const retried = await launcher.call(tool, args);
+  return retried.unreachable
+    ? { ok: false, error: NOT_STARTED, unreachable: true }
+    : retried;
 }
 
 export interface McpResponse {
@@ -127,7 +201,10 @@ export interface McpResponse {
  */
 export async function handleMcpMessage(
   message: unknown,
-  call: typeof callBridge = callBridge
+  call: (
+    tool: AgentBridgeToolName,
+    args: Record<string, unknown>
+  ) => Promise<ToolOutcome> = callIde
 ): Promise<McpResponse | null> {
   if (typeof message !== "object" || message === null) {
     return null;

@@ -78,3 +78,23 @@ test("affected consumers follow multiline runtime edges and ignore type-only edg
   };
   assert.deepEqual(affectedConsumers(["a"], scripts, manifests), ["a", "b"]);
 });
+
+test("bindings from a declarations module are never runtime imports", () => {
+  const manifest = analyzeModule(
+    [
+      'import { VideoDetails } from "scripts/common/types";',
+      'import type { Other } from "scripts/common/types";',
+      'import "scripts/side-effect/types";',
+      'import { run } from "scripts/common/main";',
+    ].join(String.fromCharCode(10))
+  );
+  assert.deepEqual(
+    manifest.imports.map(({ specifier, runtime }) => [specifier, runtime]),
+    [
+      ["scripts/common/types", false],
+      ["scripts/common/types", false],
+      ["scripts/side-effect/types", true],
+      ["scripts/common/main", true],
+    ]
+  );
+});

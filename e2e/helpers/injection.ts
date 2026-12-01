@@ -1,7 +1,10 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect } from "../fixtures";
 import type { Userscript } from "@shared/model";
-import { hashUserscriptCompileSources } from "@shared/compile-metadata";
+import {
+  COMPILER_CONTRACT_VERSION,
+  hashUserscriptCompileSources,
+} from "@shared/compile-metadata";
 import { getScriptModulePath } from "@shared/model";
 import { createHash } from "node:crypto";
 import { analyzeModule } from "../../packages/renderer/src/sandbox/module-analysis";
@@ -43,7 +46,7 @@ export function buildCompiledLocalEntry(
             ])
           )
           .digest("hex"),
-        compilerContractVersion: 2,
+        compilerContractVersion: COMPILER_CONTRACT_VERSION,
       },
     },
   };

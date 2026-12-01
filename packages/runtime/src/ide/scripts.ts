@@ -8,6 +8,7 @@ import {
   digestUserscriptCompileSources,
 } from "@shared/compile-metadata";
 import {
+  CompiledCodeEntry,
   GlobalModule,
   GlobalModules,
   Userscript,
@@ -17,6 +18,7 @@ import { ChromeSyncStorage, CompiledCodeStorage } from "@shared/storage";
 import { hydrateUserscriptWithCompiled } from "@shared/userscript-hydrate";
 import {
   collectEnabledCdnModuleIds,
+  composeStylesheet,
   selectMatchingScriptsForInjection,
 } from "./injection-plan";
 import { matchesUrlPattern } from "@shared/url-matching";
@@ -123,6 +125,18 @@ function inTab<T>(tabId: number, operation: () => Promise<T>): Promise<T> {
     .catch(() => {});
   return task;
 }
+function manifestsOf(
+  entries: Record<string, CompiledCodeEntry>
+): Record<string, ModuleManifest> {
+  const manifests: Record<string, ModuleManifest> = {};
+  for (const [id, entry] of Object.entries(entries)) {
+    if (entry.manifest) {
+      manifests[id] = entry.manifest;
+    }
+  }
+  return manifests;
+}
+
 export interface RuntimeInjectionState {
   scriptsMap: Userscripts;
   modulesMap?: GlobalModules;
@@ -198,12 +212,7 @@ async function injectResolvedScripts(
       delete compiled[id];
     }
   }
-  const manifests: Record<string, ModuleManifest> = {};
-  for (const [id, entry] of Object.entries(compiled)) {
-    if (entry.manifest) {
-      manifests[id] = entry.manifest;
-    }
-  }
+  const manifests = manifestsOf(compiled);
   let modules = injectionState.modulesMap;
   const completed = new Set<string>();
   const failed = new Set<string>();
@@ -342,6 +351,12 @@ async function injectResolvedScripts(
       continue;
     }
     const hydrated = hydrateUserscriptWithCompiled(script, compiled[script.id]);
+    const stylesheet = composeStylesheet(
+      graph.orderedIds,
+      (id) =>
+        hydrateUserscriptWithCompiled(scriptsMap[id], compiled[id]).code
+          .compiled.css
+    );
     if (
       await run("script:" + script.id, script.name, async () => {
         await assertCurrent();
@@ -363,7 +378,8 @@ async function injectResolvedScripts(
         await assertCurrent();
         await injectStylesheet(
           tabId,
-          hydrated,
+          script,
+          stylesheet,
           document.documentId,
           assertCurrent
         );
@@ -462,12 +478,7 @@ export async function applyScriptsToMatchingTabs(scriptIds: string[]): Promise<{
   const injectionState = await loadRuntimeInjectionState(true);
   const { scriptsMap } = injectionState;
   const entries = await CompiledCodeStorage.getAllCompiledCode();
-  const manifests: Record<string, ModuleManifest> = {};
-  for (const [id, entry] of Object.entries(entries)) {
-    if (entry.manifest) {
-      manifests[id] = entry.manifest;
-    }
-  }
+  const manifests = manifestsOf(entries);
   const affectedIds =
     scriptIds.length === 0
       ? Object.keys(scriptsMap)
@@ -765,16 +776,17 @@ async function removeInjectedStylesheet(
 }
 
 /**
- * Injects compiled CSS with replace semantics: previous insertion for this
- * tab/script is removed first (when known). Identical re-apply is a no-op.
+ * Injects a script's stylesheet (see composeStylesheet) with replace
+ * semantics: the previous insertion for this tab/script is removed first (when
+ * known). Identical re-apply is a no-op.
  */
 async function injectStylesheet(
   tabId: number,
-  script: Userscript,
+  script: Pick<Userscript, "id" | "name">,
+  cssCode: string,
   documentId?: string,
   assertCurrent?: () => Promise<void>
 ): Promise<void> {
-  const cssCode = script.code?.compiled?.css ?? "";
   const previousCss = await getCssBookmark(tabId, script.id, documentId);
 
   if (previousCss && previousCss === cssCode) {
@@ -800,6 +812,17 @@ async function injectStylesheet(
 
 /** Retryable stylesheet reconciliation deliberately executes no JavaScript. */
 export async function reconcileStylesForScripts(ids: string[]): Promise<void> {
+  // A shared script's CSS is part of its importers' stylesheets.
+  const targetIds = [
+    ...new Set([
+      ...ids,
+      ...affectedConsumers(
+        ids,
+        (await loadRuntimeInjectionState()).scriptsMap,
+        manifestsOf(await CompiledCodeStorage.getAllCompiledCode())
+      ),
+    ]),
+  ];
   const tabs = await chrome.tabs.query({});
   const failures: unknown[] = [];
   for (const tab of tabs) {
@@ -809,23 +832,37 @@ export async function reconcileStylesForScripts(ids: string[]): Promise<void> {
     }
     try {
       await inTab(tab.id, async () => {
-        for (const id of ids) {
+        for (const id of targetIds) {
           const state = await loadRuntimeInjectionState();
           const source = state.scriptsMap[id];
-          const artifact = await CompiledCodeStorage.getCompiledCode(id);
-          const desired = Boolean(
+          const compiled = await CompiledCodeStorage.getAllCompiledCode();
+          const graph = source
+            ? resolveModuleGraph([id], state.scriptsMap, manifestsOf(compiled))
+            : undefined;
+          const isFresh = async (scriptId: string): Promise<boolean> => {
+            const script = state.scriptsMap[scriptId];
+            const artifact = compiled[scriptId];
+            return (
+              isCompiledArtifactFresh(
+                script,
+                artifact,
+                state.minifyCompiledOutput
+              ) &&
+              (!artifact.build?.sourceDigest ||
+                artifact.build.sourceDigest ===
+                  (await digestUserscriptCompileSources(script)))
+            );
+          };
+          let desired = Boolean(
             source?.enabled &&
             !source.shared &&
             matchesUrlPattern(tab.url!, source.urlPatterns) &&
-            isCompiledArtifactFresh(
-              source,
-              artifact,
-              state.minifyCompiledOutput
-            ) &&
-            (!artifact.build?.sourceDigest ||
-              artifact.build.sourceDigest ===
-                (await digestUserscriptCompileSources(source)))
+            graph &&
+            !graph.errors.length
           );
+          for (const scriptId of desired ? graph!.orderedIds : []) {
+            desired &&= await isFresh(scriptId);
+          }
           if (!desired && !(await getCssBookmark(tab.id!, id))) {
             continue;
           }
@@ -833,11 +870,25 @@ export async function reconcileStylesForScripts(ids: string[]): Promise<void> {
           if (desired) {
             await injectStylesheet(
               tab.id!,
-              hydrateUserscriptWithCompiled(source, artifact!),
+              source,
+              composeStylesheet(
+                graph!.orderedIds,
+                (scriptId) =>
+                  hydrateUserscriptWithCompiled(
+                    state.scriptsMap[scriptId],
+                    compiled[scriptId]
+                  ).code.compiled.css
+              ),
               pinned.documentId,
               async () => {
-                const current = (await ChromeSyncStorage.getAllScripts())[id];
-                if (JSON.stringify(current) !== JSON.stringify(source)) {
+                const current = await ChromeSyncStorage.getAllScripts();
+                if (
+                  graph!.orderedIds.some(
+                    (scriptId) =>
+                      JSON.stringify(current[scriptId]) !==
+                      JSON.stringify(state.scriptsMap[scriptId])
+                  )
+                ) {
                   throw new Error(
                     "Stylesheet intent changed during reconciliation."
                   );

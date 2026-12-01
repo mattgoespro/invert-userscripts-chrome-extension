@@ -1,6 +1,7 @@
 import { test, expect, buildUserscript } from "../fixtures";
 import { installReduxAudit, readReduxActions } from "../helpers/redux-audit";
 import {
+  COMPILER_CONTRACT_VERSION,
   buildCompiledCodeEntry,
   hashUserscriptCompileSources,
 } from "../../packages/shared/src/compile-metadata";
@@ -31,7 +32,7 @@ test("clean startup skips redundant updates and bulk-checks cached scripts", asy
           ...buildCompiledCodeEntry("", "", {
             minifyCompiledOutput: false,
             sourceHash: hashUserscriptCompileSources(script),
-            compilerContractVersion: 2,
+            compilerContractVersion: COMPILER_CONTRACT_VERSION,
           }),
           manifest: analyzeModule(script.code.source.typescript),
         },

@@ -17,9 +17,13 @@ import {
   type Userscripts,
 } from "@shared/model";
 import { resolveSharedScriptIdsFromSourceOrThrow } from "@shared/resolve-shared-scripts";
+import { getSharedImportModuleNames } from "@shared/shared-module-imports";
 import { ChromeSyncStorage, CompiledCodeStorage } from "@shared/storage";
 import { matchesUrlPattern } from "@shared/url-matching";
-import { isInjectablePage } from "@shared/injection-eligibility";
+import {
+  isInjectablePage,
+  selectPageScripts,
+} from "@shared/injection-eligibility";
 import {
   mergeCompiledCode,
   normalizeUserscript,
@@ -40,6 +44,7 @@ import {
   publishImportedScript,
   publishSource,
 } from "../userscript-publication";
+import { unsavedEditsOf } from "./unsaved-edits";
 import {
   evaluateInTab,
   loadAndCollect,
@@ -202,6 +207,22 @@ async function updateScript(args: ToolArgs) {
   const urlPatterns = optionalUrlPatterns(args, isValidUrlPattern);
   const runAt = optionalRunAt(args);
   const enabled = optionalBoolean(args, "enabled");
+  const shared = optionalBoolean(args, "shared");
+  if (shared === false && script.shared) {
+    const modulePath = getScriptModulePath(script);
+    const importers = Object.values(scripts()).filter(
+      (other) =>
+        other.id !== script.id &&
+        getSharedImportModuleNames(other.code.source.typescript).includes(
+          modulePath
+        )
+    );
+    if (importers.length > 0) {
+      throw new AgentToolError(
+        `Scripts import this one, so it must stay shared: ${importers.map((other) => other.name).join(", ")}.`
+      );
+    }
+  }
 
   const stored = (await ChromeSyncStorage.getAllScripts())[script.id];
   if (!stored) {
@@ -215,7 +236,7 @@ async function updateScript(args: ToolArgs) {
   }
   if (hasUnsavedEdits(script.id)) {
     throw new AgentToolError(
-      "The user has unsaved edits to this script in the IDE. Ask them to save or discard those edits, then read the script again."
+      "The user has unsaved edits to this script in the IDE; get_script returns them as unsavedEdits. Show the user how they differ from your change, and ask them to save or undo their edits before you update the script."
     );
   }
 
@@ -284,6 +305,9 @@ async function updateScript(args: ToolArgs) {
   }
   if (runAt && runAt !== current.runAt) {
     metadata.runAt = runAt;
+  }
+  if (shared !== undefined && shared !== current.shared) {
+    metadata.shared = shared;
   }
   if (Object.keys(metadata).length > 0) {
     await store
@@ -385,7 +409,7 @@ async function getDiagnostics(args: ToolArgs) {
 }
 
 async function listTabs() {
-  const all = Object.values(scripts());
+  const all = scripts();
   const tabs = await chrome.tabs.query({});
   return tabs
     .filter((tab) => tab.id !== undefined && isInjectablePage(tab.url ?? ""))
@@ -395,12 +419,8 @@ async function listTabs() {
       url: tab.url,
       title: clip(tab.title ?? "", 200),
       active: tab.active,
-      matchingScripts: all
-        .filter(
-          (script) =>
-            script.enabled &&
-            matchesUrlPattern(tab.url ?? "", script.urlPatterns)
-        )
+      matchingScripts: selectPageScripts(all, tab.url ?? "")
+        .filter((script) => script.enabled)
         .map((script) => ({ id: script.id, name: script.name })),
     }));
 }
@@ -470,6 +490,7 @@ async function testScript(args: ToolArgs) {
       : {}),
     console: collected.entries,
     ...(collected.dropped ? { droppedEntries: collected.dropped } : {}),
+    ...(collected.note ? { consoleNote: collected.note } : {}),
   };
 }
 
@@ -537,6 +558,9 @@ const TOOLS: Record<AgentBridgeToolName, (args: ToolArgs) => Promise<unknown>> =
         typescript: script.code.source.typescript,
         scss: script.code.source.scss,
         typeDefinitions: script.typeDefinitions ?? "",
+        unsavedEdits: unsavedEditsOf(
+          store.getState().editorDrafts.drafts[script.id]
+        ),
       };
     },
     create_script: createScript,

@@ -40,8 +40,8 @@ export function AgentToolsInfo() {
       </span>
       <span>This device only; an open IDE window serves the tools.</span>
       <span>
-        Chrome shows a debugging bar on tabs an agent tests. Cancel it to stop
-        watching that tab.
+        Chrome shows a debugging bar while an agent tests tabs. It closes a
+        minute after the agent last uses a tab, or when you cancel it.
       </span>
     </InfoTooltip>
   );

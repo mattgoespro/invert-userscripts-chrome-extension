@@ -113,6 +113,88 @@ test.describe("Scripts — shared module imports", () => {
     await content.close();
   });
 
+  test("injects the CSS of imported shared scripts with the importer's", async ({
+    optionsPage,
+    extensionContext,
+    clearStorage,
+    seedStorage,
+  }) => {
+    const url = "https://shared-css.invert.test/";
+    const dependency = (color: string) =>
+      buildUserscript({
+        id: "shared-css-dependency",
+        name: "Shared CSS dependency",
+        moduleName: "shared-css-dependency",
+        shared: true,
+        enabled: false,
+        code: {
+          source: {
+            typescript: "export const marker = 1;",
+            scss: `.from-dependency { color: ${color}; }`,
+          },
+          compiled: { javascript: "", css: "" },
+        },
+      });
+    const consumer = buildUserscript({
+      id: "shared-css-consumer",
+      name: "Shared CSS consumer",
+      moduleName: "",
+      shared: false,
+      enabled: true,
+      runAt: "afterPageLoad",
+      urlPatterns: [url],
+      code: {
+        source: {
+          typescript: [
+            'import { marker } from "scripts/shared-css-dependency/main";',
+            "document.documentElement.dataset.marker = String(marker);",
+          ].join("\n"),
+          scss: ".from-consumer { color: rgb(4, 5, 6); }",
+        },
+        compiled: { javascript: "", css: "" },
+      },
+    });
+    const first = dependency("rgb(1, 2, 3)");
+    await clearStorage(optionsPage);
+    await seedStorage(optionsPage, {
+      [`userscript:${first.id}`]: first,
+      [`userscript:${consumer.id}`]: consumer,
+    });
+    await optionsPage.reload();
+    await new OptionsPage(optionsPage).waitForReady();
+
+    await extensionContext.route(url, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: '<!doctype html><html><body><p class="from-dependency">a</p><p class="from-consumer">b</p></body></html>',
+      })
+    );
+    const content = await extensionContext.newPage();
+    await content.goto(url);
+    const color = (selector: string) =>
+      content
+        .locator(selector)
+        .evaluate((element) => getComputedStyle(element).color);
+    await expect(content.locator("html")).toHaveAttribute("data-marker", "1");
+    await expect.poll(() => color(".from-dependency")).toBe("rgb(1, 2, 3)");
+    await expect.poll(() => color(".from-consumer")).toBe("rgb(4, 5, 6)");
+
+    // A change to the dependency's CSS replaces the importer's stylesheet.
+    const second = dependency("rgb(7, 8, 9)");
+    await seedStorage(optionsPage, { [`userscript:${second.id}`]: second });
+    await expect
+      .poll(
+        async () => {
+          await sendApplyScripts(optionsPage, [second.id]);
+          return color(".from-dependency");
+        },
+        { timeout: 20_000 }
+      )
+      .toBe("rgb(7, 8, 9)");
+    await expect.poll(() => color(".from-consumer")).toBe("rgb(4, 5, 6)");
+    await content.close();
+  });
+
   test("consumer opens clean and stays clean across script switches", async ({
     optionsPage,
     clearStorage,

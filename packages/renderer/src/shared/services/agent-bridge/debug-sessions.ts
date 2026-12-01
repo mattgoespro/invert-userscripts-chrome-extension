@@ -1,8 +1,9 @@
 /**
  * Watches tabs for agent tools through chrome.debugger: console output and
  * uncaught errors from the page and its userscripts, page evaluation and
- * navigation. Chrome shows its debugging bar on a watched tab; cancelling it
- * detaches, and the next tool call attaches again.
+ * navigation. Chrome shows its debugging bar while any tab is watched, so
+ * the IDE stops watching once agents leave the tabs alone for a minute; the
+ * next tool call attaches again, as it does after the user cancels the bar.
  *
  * Only web pages are watched, so an agent never reaches extension pages.
  */
@@ -18,15 +19,35 @@ const PROTOCOL_VERSION = "1.3";
 const BUFFER_CAPACITY = 300;
 const LOAD_TIMEOUT_MS = 30_000;
 const EVALUATE_TIMEOUT_MS = 10_000;
+/** Without tab tool calls for this long, the agent is taken to be done. */
+export const IDLE_DETACH_MS = 60_000;
 
 interface Session {
   buffer: ConsoleBuffer;
   loadWaiters: Set<() => void>;
+  /** Told when Chrome stops the debugger, with Chrome's reason. */
+  detachWaiters: Set<(reason: string) => void>;
 }
 
 const sessions = new Map<number, Session>();
 const attaching = new Map<number, Promise<Session>>();
 let listening = false;
+let inUse = 0;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Runs a tab tool, then detaches from every tab once tools stay idle. */
+async function whileWatching<T>(operation: () => Promise<T>): Promise<T> {
+  inUse += 1;
+  clearTimeout(idleTimer);
+  try {
+    return await operation();
+  } finally {
+    inUse -= 1;
+    if (inUse === 0) {
+      idleTimer = setTimeout(() => void detachAll(), IDLE_DETACH_MS);
+    }
+  }
+}
 
 function listen(): void {
   if (listening) {
@@ -48,10 +69,13 @@ function listen(): void {
       session.buffer.push(entry);
     }
   });
-  chrome.debugger.onDetach.addListener((source) => {
-    if (source.tabId) {
-      sessions.delete(source.tabId);
+  chrome.debugger.onDetach.addListener((source, reason) => {
+    if (!source.tabId) {
+      return;
     }
+    const session = sessions.get(source.tabId);
+    sessions.delete(source.tabId);
+    session?.detachWaiters.forEach((notify) => notify(String(reason)));
   });
 }
 
@@ -72,6 +96,15 @@ async function webTab(tabId: number): Promise<chrome.tabs.Tab> {
   return tab;
 }
 
+/**
+ * Chrome refuses the debugger on some web pages, such as those that embed
+ * another extension's page. Tools that need no console fall back to running
+ * code through the User Scripts API, as injection does.
+ */
+class DebuggerUnavailableError extends AgentToolError {
+  name = "DebuggerUnavailableError";
+}
+
 async function attach(tabId: number): Promise<Session> {
   listen();
   try {
@@ -79,12 +112,15 @@ async function attach(tabId: number): Promise<Session> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (!/already attached/i.test(message)) {
-      throw new AgentToolError(`Could not watch tab ${tabId}: ${message}`);
+      throw new DebuggerUnavailableError(
+        `Chrome would not let the IDE watch tab ${tabId}: ${message}`
+      );
     }
   }
   const session: Session = {
     buffer: new ConsoleBuffer(BUFFER_CAPACITY),
     loadWaiters: new Set(),
+    detachWaiters: new Set(),
   };
   sessions.set(tabId, session);
   for (const domain of ["Runtime.enable", "Log.enable", "Page.enable"]) {
@@ -108,17 +144,31 @@ async function ensureSession(tabId: number): Promise<Session> {
   }
 }
 
-function waitForLoad(session: Session): Promise<boolean> {
+type LoadOutcome =
+  | { kind: "loaded" | "timeout" }
+  | { kind: "detached"; reason: string };
+
+/**
+ * Waits for the page's load event. Chrome stops the debugger when the page
+ * embeds another extension's page, and then no load event comes.
+ */
+function waitForLoad(session: Session): Promise<LoadOutcome> {
   return new Promise((resolve) => {
-    const done = (): void => {
+    const finish = (outcome: LoadOutcome): void => {
       clearTimeout(timer);
-      resolve(true);
+      session.loadWaiters.delete(loaded);
+      session.detachWaiters.delete(detached);
+      resolve(outcome);
     };
-    const timer = setTimeout(() => {
-      session.loadWaiters.delete(done);
-      resolve(false);
-    }, LOAD_TIMEOUT_MS);
-    session.loadWaiters.add(done);
+    const loaded = (): void => finish({ kind: "loaded" });
+    const detached = (reason: string): void =>
+      finish({ kind: "detached", reason });
+    const timer = setTimeout(
+      () => finish({ kind: "timeout" }),
+      LOAD_TIMEOUT_MS
+    );
+    session.loadWaiters.add(loaded);
+    session.detachWaiters.add(detached);
   });
 }
 
@@ -126,11 +176,76 @@ function waitForLoad(session: Session): Promise<boolean> {
  * Loads `url` in the tab, or reloads it, and returns what the page logged
  * from the start of the load until `waitMs` after it finished.
  */
-export async function loadAndCollect(
+export interface CollectedLoad {
+  loaded: boolean;
+  entries: ConsoleEntry[];
+  dropped: number;
+  /** Set when the page could not be watched, so nothing was collected. */
+  note?: string;
+}
+
+export function loadAndCollect(
   tabId: number,
   url: string | undefined,
   waitMs: number
-): Promise<{ loaded: boolean; entries: ConsoleEntry[]; dropped: number }> {
+): Promise<CollectedLoad> {
+  return whileWatching(async () => {
+    try {
+      return await collect(tabId, url, waitMs);
+    } catch (error) {
+      if (!(error instanceof DebuggerUnavailableError)) {
+        throw error;
+      }
+      const loaded = await loadWithoutWatching(tabId, url, waitMs);
+      return {
+        loaded,
+        entries: [],
+        dropped: 0,
+        note: `${error.message}. The page was loaded, but its console output was not captured; evaluate and inspect_dom still work on it.`,
+      };
+    }
+  });
+}
+
+/** Loads or reloads a tab through the tabs API and waits for it to finish. */
+async function loadWithoutWatching(
+  tabId: number,
+  url: string | undefined,
+  waitMs: number
+): Promise<boolean> {
+  const complete = new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      resolve(false);
+    }, LOAD_TIMEOUT_MS);
+    const onUpdated = (
+      updatedId: number,
+      change: chrome.tabs.OnUpdatedInfo
+    ): void => {
+      if (updatedId === tabId && change.status === "complete") {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        resolve(true);
+      }
+    };
+    chrome.tabs.onUpdated.addListener(onUpdated);
+  });
+  if (url) {
+    await chrome.tabs.update(tabId, { url });
+  } else {
+    await chrome.tabs.reload(tabId, { bypassCache: true });
+  }
+  const loaded = await complete;
+  await new Promise((resolve) => setTimeout(resolve, waitMs));
+  await webTab(tabId);
+  return loaded;
+}
+
+async function collect(
+  tabId: number,
+  url: string | undefined,
+  waitMs: number
+): Promise<CollectedLoad> {
   const session = await ensureSession(tabId);
   session.buffer.clear();
   const loaded = waitForLoad(session);
@@ -141,25 +256,41 @@ export async function loadAndCollect(
       ignoreCache: true,
     });
   }
-  const finished = await loaded;
+  const outcome = await loaded;
+  if (outcome.kind === "detached") {
+    throw new DebuggerUnavailableError(
+      `Chrome stopped the IDE watching tab ${tabId} while the page loaded (${outcome.reason})`
+    );
+  }
   await new Promise((resolve) => setTimeout(resolve, waitMs));
   // The page may have navigated somewhere agents must not look.
   await webTab(tabId);
-  return { loaded: finished, ...session.buffer.read(false) };
+  return { loaded: outcome.kind === "loaded", ...session.buffer.read(false) };
 }
 
-export async function readConsole(
+export function readConsole(
   tabId: number,
   keep: boolean
 ): Promise<{ entries: ConsoleEntry[]; dropped: number; watching: string }> {
-  const fresh = !sessions.has(tabId);
-  const session = await ensureSession(tabId);
-  return {
-    ...session.buffer.read(keep),
-    watching: fresh
-      ? "Started watching this tab now; earlier output was not captured. Reload it with test_script to see output from page load."
-      : "Watching since the IDE first attached to this tab.",
-  };
+  return whileWatching(async () => {
+    const fresh = !sessions.has(tabId);
+    let session: Session;
+    try {
+      session = await ensureSession(tabId);
+    } catch (error) {
+      throw error instanceof DebuggerUnavailableError
+        ? new AgentToolError(
+            `${error.message}. Console output cannot be read on this page; evaluate and inspect_dom still work on it.`
+          )
+        : error;
+    }
+    return {
+      ...session.buffer.read(keep),
+      watching: fresh
+        ? "Started watching this tab now; earlier output was not captured. Reload it with test_script to see output from page load."
+        : "Watching since the IDE attached to this tab.",
+    };
+  });
 }
 
 export interface EvaluationResult {
@@ -170,7 +301,70 @@ export interface EvaluationResult {
 }
 
 /** Evaluates an expression in the page's main world; promises are awaited. */
-export async function evaluateInTab(
+export function evaluateInTab(
+  tabId: number,
+  expression: string
+): Promise<EvaluationResult> {
+  return whileWatching(async () => {
+    try {
+      return await evaluate(tabId, expression);
+    } catch (error) {
+      if (!(error instanceof DebuggerUnavailableError)) {
+        throw error;
+      }
+      return evaluateAsUserScript(tabId, expression);
+    }
+  });
+}
+
+/** Builds the user script that evaluates an expression and reports its value. */
+export function evaluationScript(expression: string): string {
+  const body = expression.trim().replace(/;+$/, "");
+  return `(async () => {
+  try {
+    const value = await (${body}
+    );
+    if (value === undefined) {
+      return { description: "undefined" };
+    }
+    try {
+      return { value: JSON.parse(JSON.stringify(value)) };
+    } catch {
+      return { description: String(value) };
+    }
+  } catch (error) {
+    return { exception: String((error && error.stack) || error) };
+  }
+})()`;
+}
+
+/** Runs an expression in the page's main world without the debugger. */
+async function evaluateAsUserScript(
+  tabId: number,
+  expression: string
+): Promise<EvaluationResult> {
+  await webTab(tabId);
+  if (!chrome.userScripts?.execute) {
+    throw new AgentToolError(
+      "Chrome would not let the IDE watch this tab, and Allow User Scripts is off for the extension, so the expression cannot run here."
+    );
+  }
+  const [result] = await chrome.userScripts.execute({
+    target: { tabId },
+    world: "MAIN",
+    js: [{ code: evaluationScript(expression) }],
+  });
+  if (result?.error) {
+    return { exception: result.error };
+  }
+  return (
+    (result?.result as EvaluationResult | undefined) ?? {
+      exception: "The page did not return a result.",
+    }
+  );
+}
+
+async function evaluate(
   tabId: number,
   expression: string
 ): Promise<EvaluationResult> {
@@ -219,6 +413,7 @@ export async function evaluateInTab(
 
 /** Stops watching every tab; Chrome removes its debugging bars. */
 export async function detachAll(): Promise<void> {
+  clearTimeout(idleTimer);
   const tabIds = [...sessions.keys()];
   sessions.clear();
   await Promise.all(

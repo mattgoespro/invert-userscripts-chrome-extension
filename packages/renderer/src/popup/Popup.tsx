@@ -5,8 +5,10 @@ import { Typography } from "@/shared/components/typography/Typography";
 import { selectAllUserscripts } from "@/shared/store/slices/userscripts/selectors";
 import { loadUserscripts } from "@/shared/store/slices/userscripts/thunks.load";
 import { applyAppTheme } from "@/shared/utils/app-theme";
-import { matchesUrlPattern } from "@shared/url-matching";
-import { isInjectablePage } from "@shared/injection-eligibility";
+import {
+  isInjectablePage,
+  selectPageScripts,
+} from "@shared/injection-eligibility";
 import { ChromeSyncStorage } from "@shared/storage";
 import { NEW_SCRIPT_PATTERN_PARAM } from "@shared/constants";
 import { ExternalLinkIcon, PlusIcon } from "lucide-react";
@@ -74,9 +76,7 @@ export function Popup() {
       return { running: [], turnedOff: [] };
     }
 
-    const matching = Object.values(scripts).filter((script) =>
-      matchesUrlPattern(activeTabUrl, script.urlPatterns)
-    );
+    const matching = selectPageScripts(scripts, activeTabUrl);
     return {
       running: matching.filter((script) => script.enabled),
       turnedOff: matching.filter((script) => !script.enabled),

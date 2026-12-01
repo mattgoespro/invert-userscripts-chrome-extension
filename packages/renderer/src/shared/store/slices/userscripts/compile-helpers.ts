@@ -4,6 +4,7 @@ import {
   getCompiledOutputBuildOptions,
 } from "@/sandbox/compiler";
 import {
+  COMPILER_CONTRACT_VERSION,
   buildCompiledCodeEntry,
   hashUserscriptCompileSources,
   digestUserscriptCompileSources,
@@ -14,7 +15,7 @@ import type { RootState } from "../../store";
 export function getBuildOptions(state: RootState) {
   return {
     ...getCompiledOutputBuildOptions(state.settings.editorSettings),
-    compilerContractVersion: 2,
+    compilerContractVersion: COMPILER_CONTRACT_VERSION,
   };
 }
 

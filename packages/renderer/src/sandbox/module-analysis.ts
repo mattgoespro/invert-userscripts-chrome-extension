@@ -29,16 +29,20 @@ export function analyzeModule(
       const specifier = node.moduleSpecifier.text;
       const clause = node.importClause;
       const bindings = clause?.namedBindings;
+      const match = /^scripts\/([^/]+)\/(main|types)$/.exec(specifier);
+      // A declarations module has only types, so the compiler erases every
+      // binding imported from it; only a bare `import ".../types"` stays.
+      const fromDeclarations = match?.[2] === "types";
       const runtime =
         !clause ||
-        (!clause.isTypeOnly &&
+        (!fromDeclarations &&
+          !clause.isTypeOnly &&
           Boolean(
             clause.name ||
             (bindings &&
               (ts.isNamespaceImport(bindings) ||
                 bindings.elements.some((item) => !item.isTypeOnly)))
           ));
-      const match = /^scripts\/([^/]+)\/(main|types)$/.exec(specifier);
       manifest.imports.push({
         specifier,
         runtime,

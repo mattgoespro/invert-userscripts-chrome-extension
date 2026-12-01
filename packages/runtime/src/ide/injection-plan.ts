@@ -6,8 +6,7 @@ import {
   Userscripts,
 } from "@shared/model";
 import { isCompiledArtifactFresh } from "@shared/compile-metadata";
-import { matchesUrlPattern } from "@shared/url-matching";
-import { isInjectablePage } from "@shared/injection-eligibility";
+import { selectPageScripts } from "@shared/injection-eligibility";
 import { getSharedImportModuleNames } from "@shared/shared-module-imports";
 import { resolveWorkspaceScriptClosure } from "@shared/workspace-closure";
 
@@ -21,15 +20,8 @@ export function selectMatchingScriptsForInjection(
   url: string,
   timing: Userscript["runAt"]
 ): Userscript[] {
-  if (!isInjectablePage(url)) {
-    return [];
-  }
-  return Object.values(scriptsMap).filter(
-    (script) =>
-      script.enabled &&
-      !script.shared &&
-      script.runAt === timing &&
-      matchesUrlPattern(url, script.urlPatterns)
+  return selectPageScripts(scriptsMap, url).filter(
+    (script) => script.enabled && script.runAt === timing
   );
 }
 
@@ -217,4 +209,19 @@ export function collectEnabledCdnModuleIds(
   }
 
   return ordered;
+}
+
+/**
+ * The stylesheet injected for a script: the CSS of the shared scripts it
+ * imports, in dependency order, then its own. A shared script's unused rules
+ * come along with the ones the importer needs.
+ */
+export function composeStylesheet(
+  orderedIds: string[],
+  cssOf: (id: string) => string
+): string {
+  return orderedIds
+    .map(cssOf)
+    .filter((css) => css.trim())
+    .join("\n");
 }

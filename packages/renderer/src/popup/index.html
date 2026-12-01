@@ -22,8 +22,10 @@
       #root {
         height: 100%;
         width: 360px;
-        min-height: 200px;
-        max-height: 500px;
+        /* The script list scrolls, so the popup takes this height, not its content's. */
+        min-height: 480px;
+        /* Chrome's limit for action popups. */
+        max-height: 600px;
       }
 
       body {

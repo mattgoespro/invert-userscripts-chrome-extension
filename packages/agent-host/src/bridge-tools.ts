@@ -45,7 +45,7 @@ export const BRIDGE_TOOLS: Record<AgentBridgeToolName, BridgeToolDefinition> = {
   },
   get_script: {
     description:
-      "Read a userscript's saved TypeScript, SCSS and type definitions, its settings and its revision. Pass the revision to update_script.",
+      "Read a userscript's saved TypeScript, SCSS and type definitions, its settings and its revision. Pass the revision to update_script. unsavedEdits holds the buffers the user has edited in the IDE and not saved, with their current text.",
     inputSchema: {
       type: "object",
       properties: { scriptId },
@@ -89,6 +89,11 @@ export const BRIDGE_TOOLS: Record<AgentBridgeToolName, BridgeToolDefinition> = {
         urlPatterns,
         runAt,
         enabled: { type: "boolean" },
+        shared: {
+          type: "boolean",
+          description:
+            "Shared scripts are libraries: they run only where another script imports them, never by their own URL patterns. Turning this off is refused while other scripts import the script.",
+        },
       },
       required: ["scriptId", "expectedRevision"],
       additionalProperties: false,
@@ -115,7 +120,7 @@ export const BRIDGE_TOOLS: Record<AgentBridgeToolName, BridgeToolDefinition> = {
   },
   test_script: {
     description:
-      "Load a page with an enabled userscript and return the console messages and uncaught errors from the load. Give url to open it in a new background tab, or tabId to reload that tab; with neither, an open tab matching the script is reloaded. Chrome shows a debugging bar on that tab while the IDE watches it.",
+      "Load a page with an enabled userscript and return the console messages and uncaught errors from the load. Give url to open it in a new background tab, or tabId to reload that tab; with neither, an open tab matching the script is reloaded. Chrome shows a debugging bar while the IDE watches tabs; it stops watching a minute after the last tab tool call.",
     inputSchema: {
       type: "object",
       properties: {
@@ -136,7 +141,7 @@ export const BRIDGE_TOOLS: Record<AgentBridgeToolName, BridgeToolDefinition> = {
   },
   read_console: {
     description:
-      "Console messages and uncaught errors collected from a tab since the IDE started watching it, or since the last read.",
+      "Console messages and uncaught errors collected from a tab since the IDE started watching it, or since the last read. Watching stops a minute after the last tab tool call, so read soon after test_script.",
     inputSchema: {
       type: "object",
       properties: {
