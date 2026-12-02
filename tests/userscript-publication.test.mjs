@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildCompiledCodeEntry,
+  COMPILER_CONTRACT_VERSION,
   hashUserscriptCompileSources,
   isCompiledArtifactFresh,
 } from "../packages/shared/src/compile-metadata.ts";
@@ -43,6 +44,7 @@ function harness() {
       value.code.source.scss,
       {
         minifyCompiledOutput: false,
+        compilerContractVersion: COMPILER_CONTRACT_VERSION,
         sourceHash: hashUserscriptCompileSources(value),
       }
     );

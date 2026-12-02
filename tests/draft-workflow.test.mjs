@@ -128,6 +128,7 @@ function harness(count = 1) {
       script.code.source.scss,
       {
         ...options,
+        compilerContractVersion: compileMetadata.COMPILER_CONTRACT_VERSION,
         sourceHash: compileMetadata.hashUserscriptCompileSources(script),
       }
     );
@@ -533,6 +534,7 @@ describe("derived result acceptance", () => {
         "",
         {
           ...h.options,
+          compilerContractVersion: compileMetadata.COMPILER_CONTRACT_VERSION,
           sourceHash: compileMetadata.hashUserscriptCompileSources(script),
         }
       );
@@ -571,6 +573,7 @@ describe("derived result acceptance", () => {
         "",
         {
           ...h.options,
+          compilerContractVersion: compileMetadata.COMPILER_CONTRACT_VERSION,
           sourceHash: compileMetadata.hashUserscriptCompileSources(script),
         }
       );
@@ -632,6 +635,7 @@ describe("derived result acceptance", () => {
       release = deferred();
     h.artifacts[h.id] = compileMetadata.buildCompiledCodeEntry("cached", "", {
       ...h.options,
+      compilerContractVersion: compileMetadata.COMPILER_CONTRACT_VERSION,
       sourceHash: compileMetadata.hashUserscriptCompileSources(h.scripts[0]),
     });
     const getCache = h.compiledStorage.getAllCompiledCode;
@@ -1188,6 +1192,7 @@ it("ordered toggles leave CSS installed after an older disable is delayed", asyn
     [h.id]: {
       ...compileMetadata.buildCompiledCodeEntry("", "body{color:red}", {
         minifyCompiledOutput: false,
+        compilerContractVersion: compileMetadata.COMPILER_CONTRACT_VERSION,
         sourceHash: compileMetadata.hashUserscriptCompileSources(
           h.sources[h.id]
         ),

@@ -95,8 +95,9 @@ export function createCompiledCodeBuildMetadata(
 
 /**
  * Runtime freshness: compiled JS/CSS may only be injected when its stored
- * sourceHash matches the live sync source. Missing hashes are stale (legacy
- * local artifacts after a cross-device source change).
+ * sourceHash matches the live sync source and the current compiler built it.
+ * Missing hashes are stale (legacy local artifacts after a cross-device source
+ * change); so is output of an older compiler contract, whose meaning differs.
  */
 export function isCompiledArtifactFresh(
   script: UserscriptCompileSnapshot,
@@ -104,6 +105,10 @@ export function isCompiledArtifactFresh(
   minifyCompiledOutput?: boolean
 ): boolean {
   if (!entry?.build?.sourceHash) {
+    return false;
+  }
+
+  if (entry.build.compilerContractVersion !== COMPILER_CONTRACT_VERSION) {
     return false;
   }
 

@@ -8,6 +8,7 @@ import {
   isCompiledCodeBuildCurrent,
   isUserscriptCompileSnapshotStale,
 } from "../packages/renderer/src/sandbox/compiled-build-metadata.ts";
+import { COMPILER_CONTRACT_VERSION } from "../packages/shared/src/compile-metadata.ts";
 
 test("getCompiledOutputBuildOptions defaults minifyCompiledOutput to false", () => {
   assert.deepEqual(getCompiledOutputBuildOptions({}), {
@@ -150,6 +151,7 @@ test("a hash-current build with empty output is ready; an unhashed seed is not",
     javascript: "",
     css: "",
     build: createCompiledCodeBuildMetadata({
+      compilerContractVersion: COMPILER_CONTRACT_VERSION,
       minifyCompiledOutput: true,
       sourceHash,
     }),
@@ -208,6 +210,7 @@ test("isCompiledArtifactFresh treats a missing sourceHash as stale", () => {
         version: 1,
         minifyCompiledOutput: false,
         sourceHash,
+        compilerContractVersion: COMPILER_CONTRACT_VERSION,
       },
     }),
     true
@@ -241,10 +244,42 @@ test("isCompiledArtifactFresh requires matching minify when that flag is provide
       version: 1,
       minifyCompiledOutput: true,
       sourceHash,
+      compilerContractVersion: COMPILER_CONTRACT_VERSION,
     },
   };
 
   assert.equal(isCompiledArtifactFresh(script, entry), true);
   assert.equal(isCompiledArtifactFresh(script, entry, true), true);
   assert.equal(isCompiledArtifactFresh(script, entry, false), false);
+});
+
+test("isCompiledArtifactFresh treats output of another compiler contract as stale", () => {
+  const script = {
+    id: "a",
+    shared: false,
+    moduleName: "a",
+    code: { source: { typescript: "const x = 1;", scss: "" } },
+  };
+  const build = (compilerContractVersion) => ({
+    javascript: "x",
+    css: "",
+    build: {
+      version: 1,
+      minifyCompiledOutput: false,
+      sourceHash: hashUserscriptCompileSources(script),
+      ...(compilerContractVersion === undefined
+        ? {}
+        : { compilerContractVersion }),
+    },
+  });
+
+  assert.equal(
+    isCompiledArtifactFresh(script, build(COMPILER_CONTRACT_VERSION)),
+    true
+  );
+  assert.equal(
+    isCompiledArtifactFresh(script, build(COMPILER_CONTRACT_VERSION - 1)),
+    false
+  );
+  assert.equal(isCompiledArtifactFresh(script, build(undefined)), false);
 });

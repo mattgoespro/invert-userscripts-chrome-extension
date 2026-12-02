@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildCompiledCodeEntry,
+  COMPILER_CONTRACT_VERSION,
   digestUserscriptCompileSources,
   hashUserscriptCompileSources,
 } from "../packages/shared/src/compile-metadata.ts";
@@ -65,6 +66,7 @@ async function artifactFor(script, javascript, css, imports) {
   return {
     ...buildCompiledCodeEntry(javascript, css, {
       minifyCompiledOutput: false,
+      compilerContractVersion: COMPILER_CONTRACT_VERSION,
       sourceHash: hashUserscriptCompileSources(script),
       sourceDigest: await digestUserscriptCompileSources(script),
     }),
