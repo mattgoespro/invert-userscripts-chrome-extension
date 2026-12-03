@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { LucideIcon } from "lucide-react";
 import { cva } from "class-variance-authority";
+import clsx from "clsx";
 
 const sidebarNavButtonVariants = cva(
   "flex h-9 w-full items-center gap-2.5 rounded-default px-2.5 text-left cursor-pointer max-[1360px]:justify-center max-[1360px]:px-0 transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
@@ -24,6 +25,8 @@ type SidebarNavButtonProps = {
   active?: boolean;
   title: string;
   count?: number;
+  /** A problem behind this page; shows a warning dot and joins the tooltip. */
+  warning?: string | null;
 };
 
 export function SidebarNavButton({
@@ -32,13 +35,14 @@ export function SidebarNavButton({
   active = false,
   title,
   count,
+  warning,
 }: SidebarNavButtonProps) {
   return (
     <button
       type="button"
-      className={sidebarNavButtonVariants({ active })}
+      className={clsx(sidebarNavButtonVariants({ active }), "relative")}
       onClick={onClick}
-      title={title}
+      title={warning ? `${title}: ${warning}` : title}
       aria-current={active ? "page" : undefined}
     >
       {createElement(icon, {
@@ -53,6 +57,16 @@ export function SidebarNavButton({
         <span className="shrink-0 text-xs font-normal text-text-muted-strong tabular-nums max-[1360px]:hidden">
           {count}
         </span>
+      )}
+      {warning && (
+        <>
+          <span className="sr-only">Warning: {warning}</span>
+          {/* At the row's end; in the collapsed rail, the button's corner. */}
+          <span
+            aria-hidden
+            className="size-2 shrink-0 rounded-full bg-warning max-[1360px]:absolute max-[1360px]:top-1 max-[1360px]:right-1 max-[1360px]:size-1.5"
+          />
+        </>
       )}
     </button>
   );

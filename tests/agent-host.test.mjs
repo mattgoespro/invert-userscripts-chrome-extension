@@ -8,6 +8,7 @@ import {
 import { parseHostRequest } from "../packages/agent-host/src/validate.ts";
 import { latestCursorVersion } from "../packages/agent-host/src/executables.ts";
 import { cursorModelId } from "../packages/agent-host/src/cursor.ts";
+import { looksLikeAuthFailure } from "../packages/agent-host/src/provider.ts";
 import {
   ClaudeProvider,
   interpretClaudeEvent,
@@ -254,4 +255,14 @@ test("cancelling a Claude suggestion interrupts the turn and keeps the process",
   } finally {
     cleanup();
   }
+});
+
+test("an expired Claude CLI login counts as an auth failure", () => {
+  assert.equal(
+    looksLikeAuthFailure(
+      "Failed to authenticate: this login reached its time limit and cannot be renewed."
+    ),
+    true
+  );
+  assert.equal(looksLikeAuthFailure("Claude Code timed out."), false);
 });

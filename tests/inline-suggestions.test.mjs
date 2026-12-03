@@ -299,3 +299,19 @@ test("cleanSuggestion drops an insertion that repeats the code after the cursor"
     null
   );
 });
+
+test("only auth and unreachable-host failures count as connection problems", async () => {
+  const { isConnectionProblem } =
+    await import("../packages/renderer/src/shared/services/inline-suggestions/suggestion-status.ts");
+  assert.equal(isConnectionProblem({ state: "auth-error", message: "" }), true);
+  assert.equal(
+    isConnectionProblem({ state: "unavailable", message: "" }),
+    true
+  );
+  assert.equal(isConnectionProblem({ state: "error", message: "" }), false);
+  assert.equal(
+    isConnectionProblem({ state: "rate-limited", message: "", until: 0 }),
+    false
+  );
+  assert.equal(isConnectionProblem({ state: "idle" }), false);
+});

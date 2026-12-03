@@ -8,6 +8,7 @@ import { helloAgentHost } from "@/shared/services/inline-suggestions/agent-host-
 import { requestSuggestion } from "@/shared/services/inline-suggestions/request-suggestion";
 import {
   getSuggestionStatus,
+  setSuggestionStatus,
   subscribeToSuggestionStatus,
   type SuggestionStatus,
 } from "@/shared/services/inline-suggestions/suggestion-status";
@@ -33,7 +34,13 @@ import {
   type CodingAgentReasoning,
 } from "@shared/coding-agent";
 import { CodingAgentCredentials } from "@shared/storage";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { TriangleAlertIcon } from "lucide-react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 const hintClass = "text-base text-text-muted-strong";
 const codeClass =
@@ -66,7 +73,16 @@ function formatMs(ms: number | null): string {
   return ms === null ? "no text" : `${Math.round(ms)} ms`;
 }
 
-function describeStatus(status: SuggestionStatus): string | null {
+interface StatusFailure {
+  title: string;
+  message: string;
+  note?: string;
+}
+
+/** A plain status line, or a failure for the warning box. */
+function describeStatus(
+  status: SuggestionStatus
+): string | StatusFailure | null {
   switch (status.state) {
     case "idle":
       return null;
@@ -75,10 +91,57 @@ function describeStatus(status: SuggestionStatus): string | null {
     case "rate-limited":
       return `${status.message} Suggestions resume at ${new Date(status.until).toLocaleTimeString()}.`;
     case "auth-error":
-      return `${status.message} Suggestions are paused until the key or connection changes.`;
+      return {
+        title: "Last suggestion failed",
+        message: status.message,
+        note: "Suggestions are paused until a connection test succeeds or the key or connection changes.",
+      };
+    case "unavailable":
+      return {
+        title: "Last suggestion failed",
+        message: status.message,
+        note: "Suggestions try again every 30 seconds.",
+      };
     case "error":
-      return `Last suggestion failed: ${status.message}`;
+      return { title: "Last suggestion failed", message: status.message };
   }
+}
+
+/** Shows `backticked` command names in a message as code. */
+function renderMessage(message: string): ReactNode[] {
+  return message.split("`").map((part, index) =>
+    index % 2 === 1 ? (
+      <code key={index} className={codeClass}>
+        {part}
+      </code>
+    ) : (
+      part
+    )
+  );
+}
+
+function StatusWarning({ failure }: { failure: StatusFailure }) {
+  return (
+    <div
+      role="status"
+      className="flex gap-2.5 rounded-default border border-toast-warning-border bg-toast-warning-surface px-3 py-2.5"
+    >
+      <TriangleAlertIcon
+        size={16}
+        aria-hidden
+        className="mt-0.5 shrink-0 text-warning"
+      />
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="text-base font-semibold text-foreground">
+          {failure.title}
+        </p>
+        <p className="text-base break-words text-text-muted">
+          {renderMessage(failure.message)}
+        </p>
+        {failure.note && <p className={hintClass}>{failure.note}</p>}
+      </div>
+    </div>
+  );
 }
 
 /** Last four characters only; the key itself is never shown again. */
@@ -216,6 +279,12 @@ export function CodingAgentPanel() {
       new AbortController().signal
     );
     if (result.status === "ok") {
+      // A working connection clears the last failure and resumes suggestions.
+      setSuggestionStatus({
+        state: "ok",
+        firstTokenMs: result.firstTokenMs,
+        totalMs: result.totalMs,
+      });
       setTest({
         state: "ok",
         firstTokenMs: result.firstTokenMs,
@@ -387,10 +456,13 @@ export function CodingAgentPanel() {
           </span>
         )}
       </div>
-      {statusText && (
+      {typeof statusText === "string" && (
         <p className={hintClass} role="status">
           {statusText}
         </p>
+      )}
+      {statusText && typeof statusText === "object" && (
+        <StatusWarning failure={statusText} />
       )}
     </>
   );

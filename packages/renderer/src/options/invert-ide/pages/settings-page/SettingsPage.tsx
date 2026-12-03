@@ -29,6 +29,7 @@ import { DocumentStoragePanel } from "./DocumentStoragePanel";
 import { CodingAgentInfo, CodingAgentPanel } from "./CodingAgentPanel";
 import { AgentToolsInfo, AgentToolsPanel } from "./AgentToolsPanel";
 import { NumberSettingInput } from "./NumberSettingInput";
+import { useSuggestionWarning } from "@/shared/services/inline-suggestions/use-suggestion-warning";
 import {
   consumeSettingsSectionRequest,
   subscribeToSettingsSectionRequests,
@@ -56,10 +57,11 @@ const pageClass =
   "mx-auto flex min-h-0 min-w-0 max-w-[61.75rem] flex-1 flex-col overflow-hidden px-md py-(--page-padding)";
 
 const navItemClass =
-  "flex h-8 w-full cursor-pointer items-center rounded-default px-2.5 text-left text-base transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+  "flex h-8 w-full cursor-pointer items-center gap-2 rounded-default px-2.5 text-left text-base transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 
 export function Settings() {
   const dispatch = useAppDispatch();
+  const suggestionWarning = useSuggestionWarning();
   const { toast } = useToast();
   const settings = useAppSelector(selectEditorSettings);
   const isLoading = useAppSelector(selectIsLoading);
@@ -314,6 +316,11 @@ export function Settings() {
                 type="button"
                 aria-current={activeSection === section.id ? "true" : undefined}
                 onClick={() => scrollToSection(section.id)}
+                title={
+                  section.id === "agent" && suggestionWarning
+                    ? `${section.label}: ${suggestionWarning}`
+                    : undefined
+                }
                 className={clsx(
                   navItemClass,
                   activeSection === section.id
@@ -321,7 +328,18 @@ export function Settings() {
                     : "text-text-muted hover:bg-hover-overlay hover:text-foreground"
                 )}
               >
-                {section.label}
+                <span className="min-w-0 flex-1 truncate">{section.label}</span>
+                {section.id === "agent" && suggestionWarning && (
+                  <>
+                    <span className="sr-only">
+                      Warning: {suggestionWarning}
+                    </span>
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rounded-full bg-warning"
+                    />
+                  </>
+                )}
               </button>
             )
           )}

@@ -84,7 +84,7 @@ export function parseJson(line: string): Record<string, unknown> | null {
 }
 
 const AUTH_FAILURE =
-  /not logged in|please run \/login|log ?in again|unauthori[sz]ed|authentication|401/i;
+  /not logged in|please run \/login|log ?in again|unauthori[sz]ed|authenticat|401/i;
 
 export function looksLikeAuthFailure(message: string): boolean {
   return AUTH_FAILURE.test(message);

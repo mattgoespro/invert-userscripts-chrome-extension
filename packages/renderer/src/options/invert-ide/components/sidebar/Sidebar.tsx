@@ -9,6 +9,8 @@ import {
 import { useAppSelector } from "@/shared/store/hooks";
 import { selectAllUserscripts } from "@/shared/store/slices/userscripts";
 import { selectModules } from "@/shared/store/slices/modules";
+import { useSuggestionWarning } from "@/shared/services/inline-suggestions/use-suggestion-warning";
+import { requestSettingsSection } from "../../pages/settings-page/settings-navigation";
 import { SidebarNavButton } from "./sidebar-nav-button/SidebarNavButton";
 
 interface SidebarProps {
@@ -28,6 +30,7 @@ export function Sidebar({
   const moduleCount = useAppSelector(
     (state) => Object.keys(selectModules(state) ?? {}).length
   );
+  const suggestionWarning = useSuggestionWarning();
 
   return (
     <nav
@@ -54,8 +57,14 @@ export function Sidebar({
       <SidebarNavButton
         icon={SettingsIcon}
         active={active === "settings"}
-        onClick={() => onNavigate("settings")}
+        onClick={() => {
+          if (suggestionWarning) {
+            requestSettingsSection("agent");
+          }
+          onNavigate("settings");
+        }}
         title="Settings"
+        warning={suggestionWarning}
       />
       <div className="flex-1" />
       <button

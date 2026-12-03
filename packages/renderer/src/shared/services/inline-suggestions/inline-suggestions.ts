@@ -21,7 +21,7 @@ import {
   extractInsertion,
   SUGGESTION_SYSTEM_PROMPT,
 } from "./suggestion-prompt";
-import { setSuggestionStatus } from "./suggestion-status";
+import { getSuggestionStatus, setSuggestionStatus } from "./suggestion-status";
 
 /** Monaco waits this long after typing before it asks the provider. */
 const TYPING_DEBOUNCE_MS = 120;
@@ -135,7 +135,10 @@ export function registerInlineSuggestions(store: AppStore): monaco.IDisposable {
   activeStore = store;
   const cache = new SuggestionCache();
   const apiKeys = new Map<string, string | null>();
-  /** A connection whose credentials were rejected; skipped until it changes. */
+  /**
+   * A connection whose credentials were rejected; skipped until it changes or
+   * a successful test in Settings replaces the auth-error status.
+   */
   let rejectedSignature: string | null = null;
   let lastSignature: string | null = null;
   let pausedUntil = 0;
@@ -151,7 +154,35 @@ export function registerInlineSuggestions(store: AppStore): monaco.IDisposable {
   void loadKeys();
   const stopWatchingKeys = CodingAgentCredentials.subscribe(() => {
     void loadKeys();
+    clearStatus();
   });
+
+  // A failure belongs to the settings that produced it: changing them clears
+  // the status, and with it the sidebar's warning dot.
+  const clearStatus = (): void => {
+    if (getSuggestionStatus().state !== "idle") {
+      setSuggestionStatus({ state: "idle" });
+    }
+  };
+  let statusFor: string | null = null;
+  const clearStatusOnSettingsChange = (): void => {
+    const settings = resolveCodingAgentSettings(
+      store.getState().settings.editorSettings
+    );
+    const key = [
+      settings.enabled,
+      settings.connection,
+      settings.provider,
+      settings.model,
+      settings.reasoning,
+    ].join("\u0000");
+    if (statusFor !== null && key !== statusFor) {
+      clearStatus();
+    }
+    statusFor = key;
+  };
+  clearStatusOnSettingsChange();
+  const stopClearingStatus = store.subscribe(clearStatusOnSettingsChange);
 
   // Start the CLI as soon as a CLI connection is chosen, not on the first
   // suggestion: Codex otherwise spends about 10 seconds starting up.
@@ -203,7 +234,10 @@ export function registerInlineSuggestions(store: AppStore): monaco.IDisposable {
         pausedUntil = 0;
         cache.clear();
       }
-      if (signature === rejectedSignature || Date.now() < pausedUntil) {
+      const rejected =
+        signature === rejectedSignature &&
+        getSuggestionStatus().state === "auth-error";
+      if (rejected || Date.now() < pausedUntil) {
         return NO_ITEMS;
       }
 
@@ -261,7 +295,10 @@ export function registerInlineSuggestions(store: AppStore): monaco.IDisposable {
             });
           } else if (failure.kind === "unavailable") {
             pausedUntil = Date.now() + UNAVAILABLE_RETRY_MS;
-            setSuggestionStatus({ state: "error", message: failure.message });
+            setSuggestionStatus({
+              state: "unavailable",
+              message: failure.message,
+            });
           } else {
             console.warn("Inline suggestion failed:", failure.message);
             setSuggestionStatus({ state: "error", message: failure.message });
@@ -304,6 +341,7 @@ export function registerInlineSuggestions(store: AppStore): monaco.IDisposable {
       registration.dispose();
       stopWatchingKeys();
       stopWatchingSettings();
+      stopClearingStatus();
       if (activeStore === store) {
         activeStore = null;
       }
