@@ -306,6 +306,79 @@ test("an SPA route change does not fail an in-flight injection", async () => {
   );
 });
 
+test("a navigation that replaces the document abandons its injection without an error", async () => {
+  const script = buildUserscriptFixture({ id: "replaced", moduleName: "x" });
+  await withRuntime(
+    {
+      tabs: [{ id: 204, url: URL }],
+      scripts: { replaced: script },
+      artifacts: {
+        replaced: await artifactFor(script, "replaced();", "a{color:red}"),
+      },
+    },
+    async (h) => {
+      await prepareTabForInjection(204);
+      let release;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      let entered;
+      const started = new Promise((resolve) => {
+        entered = resolve;
+      });
+      const execute = h.execute;
+      h.execute = async (request) => {
+        entered();
+        await gate;
+        return execute(request);
+      };
+      const errors = [];
+      const consoleError = console.error;
+      console.error = (...args) => errors.push(args);
+      try {
+        const injecting = injectMatchingScripts(204, URL, "afterPageLoad");
+        await started;
+        h.frames[204] = { documentId: "doc-204b", url: URL };
+        await prepareTabForInjection(204);
+        release();
+        await injecting;
+      } finally {
+        console.error = consoleError;
+      }
+      assert.deepEqual(errors, []);
+      assert.equal(h.inserted.length, 0);
+    }
+  );
+});
+
+test("Chrome's error for a document replaced mid-execution is not an injection failure", async () => {
+  const script = buildUserscriptFixture({ id: "gone", moduleName: "x" });
+  await withRuntime(
+    {
+      tabs: [{ id: 206, url: URL }],
+      scripts: { gone: script },
+      artifacts: { gone: await artifactFor(script, "gone();", "a{color:red}") },
+    },
+    async (h) => {
+      await prepareTabForInjection(206);
+      h.execute = async () => {
+        h.frames[206] = { documentId: "doc-206b", url: URL };
+        throw new Error("No document with id doc-206 in tab with id 206");
+      };
+      const errors = [];
+      const consoleError = console.error;
+      console.error = (...args) => errors.push(args);
+      try {
+        await injectMatchingScripts(206, URL, "afterPageLoad");
+      } finally {
+        console.error = consoleError;
+      }
+      assert.deepEqual(errors, []);
+      assert.equal(h.inserted.length, 0);
+    }
+  );
+});
+
 test("stylesheet reconciliation treats restricted, discarded and denied tabs as nothing to do", async () => {
   const tabs = [
     { id: 211, url: "https://chromewebstore.google.com/detail/example" },

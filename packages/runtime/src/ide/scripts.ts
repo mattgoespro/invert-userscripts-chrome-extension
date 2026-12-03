@@ -39,6 +39,16 @@ import {
 const tabQueues = new Map<number, Promise<unknown>>();
 const tabEpochs = new Map<number, number>();
 const tabDocuments = new Map<number, string>();
+/**
+ * The pinned document was replaced or the tab started another navigation.
+ * The remaining steps are moot: the new document gets its own injection.
+ */
+class DocumentChangedError extends Error {
+  constructor(message = "The target document changed.") {
+    super(message);
+    this.name = "DocumentChangedError";
+  }
+}
 interface PinnedDocument {
   documentId: string;
   url: string;
@@ -51,7 +61,9 @@ async function pinDocument(
 ): Promise<PinnedDocument> {
   const frame = await chrome.webNavigation.getFrame({ tabId, frameId: 0 });
   if (!frame?.documentId) {
-    throw new Error("The target document changed before injection.");
+    throw new DocumentChangedError(
+      "The target document changed before injection."
+    );
   }
   // History updates rewrite the frame URL without creating a document.
   // Patterns still have to match that URL; an exact string compare aborts
@@ -63,13 +75,30 @@ async function pinDocument(
       matchesUrlPattern(frame.url, script.urlPatterns)
     )
   ) {
-    throw new Error("The target document changed before injection.");
+    throw new DocumentChangedError(
+      "The target document changed before injection."
+    );
   }
   return {
     documentId: frame.documentId,
     url: frame.url,
     epoch: tabEpochs.get(tabId) ?? 0,
   };
+}
+
+async function assertDocumentCurrent(
+  tabId: number,
+  pinned: PinnedDocument
+): Promise<void> {
+  const frame = await chrome.webNavigation
+    .getFrame({ tabId, frameId: 0 })
+    .catch((): null => null);
+  if (
+    frame?.documentId !== pinned.documentId ||
+    (tabEpochs.get(tabId) ?? 0) !== pinned.epoch
+  ) {
+    throw new DocumentChangedError();
+  }
 }
 
 /** Libraries and shared modules are singletons within one document. */
@@ -187,7 +216,8 @@ export type InjectResolvedResult = {
 /**
  * Inject a specific set of already-filtered scripts into a tab (CDN → shared →
  * JS → CSS). Callers own URL/enabled/runAt filtering. One failed step does
- * not abort siblings.
+ * not abort siblings; a replaced document aborts the run with
+ * DocumentChangedError.
  */
 async function injectResolvedScripts(
   tabId: number,
@@ -236,6 +266,12 @@ async function injectResolvedScripts(
       completed.add(label);
       return true;
     } catch (error) {
+      // Chrome reports a document replaced mid-step in its own words ("No
+      // document with id"). Every later step targets the same gone document.
+      if (error instanceof DocumentChangedError) {
+        throw error;
+      }
+      await assertDocumentCurrent(tabId, document);
       failed.add(label);
       failures.push({ step, reason: errorReason(error) });
       console.error("Injection failed:", label, error);
@@ -273,13 +309,7 @@ async function injectResolvedScripts(
     }
     const cdn = resolveCdnModules(cdnImportNames, modules ?? {});
     const assertCurrent = async (): Promise<void> => {
-      const frame = await chrome.webNavigation.getFrame({ tabId, frameId: 0 });
-      if (
-        frame?.documentId !== document.documentId ||
-        (tabEpochs.get(tabId) ?? 0) !== document.epoch
-      ) {
-        throw new Error("The target document changed.");
-      }
+      await assertDocumentCurrent(tabId, document);
       const current = await loadRuntimeInjectionState(true);
       if (
         !current.scriptsMap[script.id]?.enabled ||
@@ -478,6 +508,10 @@ export async function injectMatchingScripts(
       );
     }
   } catch (error) {
+    // A navigation superseded this one; its document injects for itself.
+    if (error instanceof DocumentChangedError) {
+      return;
+    }
     console.error("Error injecting scripts: ", error);
   }
 }
