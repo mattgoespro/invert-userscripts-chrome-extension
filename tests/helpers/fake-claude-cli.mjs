@@ -1,7 +1,8 @@
 // Stands in for `claude -p --input-format stream-json` in agent host tests.
 // Appends what it receives to the log file named by argv[2], one JSON line
-// per event. A prompt containing "LONG" streams many lines slowly; any other
-// prompt answers "done()" at once.
+// per event. A prompt containing "LONG" streams many lines slowly, one
+// containing "SLOW" answers "done()" after 300 ms, and any other prompt answers
+// "done()" at once.
 import { appendFileSync } from "node:fs";
 
 const logFile = process.argv[2];
@@ -63,6 +64,12 @@ process.stdin.on("data", (chunk) => {
           endTurn(false, "");
         }
       }, 5);
+    } else if (content.includes("SLOW")) {
+      setTimeout(() => {
+        delta("done()");
+        emit({ type: "stream_event", event: { type: "message_stop" } });
+        endTurn(false, "done()");
+      }, 300);
     } else {
       delta("done()");
       emit({ type: "stream_event", event: { type: "message_stop" } });

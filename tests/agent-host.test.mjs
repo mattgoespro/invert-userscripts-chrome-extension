@@ -232,10 +232,7 @@ test("long Claude answers settle at the line cap and the turn is interrupted", a
 test("cancelling a Claude suggestion interrupts the turn and keeps the process", async () => {
   const { provider, entries, waitFor, cleanup } = fakeClaudeProvider();
   try {
-    let settled = false;
-    void provider.complete("cancelled", job("LONG text")).then(() => {
-      settled = true;
-    });
+    const cancelled = provider.complete("cancelled", job("LONG text"));
     await waitFor((log) => log.some((entry) => entry.content === "LONG text"));
     provider.cancel("cancelled");
     await waitFor((log) => log.some((entry) => entry.kind === "interrupt"));
@@ -251,7 +248,26 @@ test("cancelling a Claude suggestion interrupts the turn and keeps the process",
     assert.ok(
       log.some((entry) => entry.pid === pid && entry.content === "short")
     );
-    assert.equal(settled, false);
+    assert.equal((await cancelled).type, "error");
+  } finally {
+    cleanup();
+  }
+});
+
+test("a request made while every Claude session is busy waits for one", async () => {
+  const { provider, entries, cleanup } = fakeClaudeProvider();
+  try {
+    const slow = ["s1", "s2", "s3"].map((id) =>
+      provider.complete(id, job("SLOW"))
+    );
+    const superseded = provider.complete("first", job("short"));
+    const newest = provider.complete("second", job("short"));
+    assert.equal((await superseded).type, "error");
+    assert.equal((await newest).text, "done()");
+    for (const outcome of await Promise.all(slow)) {
+      assert.equal(outcome.text, "done()");
+    }
+    assert.equal(spawnCount(entries()), 3);
   } finally {
     cleanup();
   }

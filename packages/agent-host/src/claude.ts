@@ -23,6 +23,12 @@ const MAX_SESSIONS = 3;
  * many.
  */
 const TURNS_PER_SESSION = 8;
+/**
+ * An interrupted turn normally reports its `result` within milliseconds, or
+ * once a starting CLI is ready. A session silent for longer is replaced, so it
+ * cannot stay busy for good.
+ */
+const INTERRUPT_GRACE_MS = 10_000;
 
 /**
  * Claude Code's environment. Turning off non-essential traffic drops the
@@ -42,7 +48,15 @@ interface ActiveRequest {
   /** Resolved at `message_stop` or the line cap, before the `result` event. */
   settled: boolean;
   resolve: (outcome: CompletionOutcome) => void;
+  /** Replaces the session if its turn never reports a `result`. */
   timer: ReturnType<typeof setTimeout>;
+}
+
+/** A request waiting for a session to finish its turn. */
+interface WaitingRequest {
+  id: string;
+  prompt: string;
+  resolve: (outcome: CompletionOutcome) => void;
 }
 
 interface Session {
@@ -102,6 +116,7 @@ export function interpretClaudeEvent(
  */
 export class ClaudeProvider implements CliProvider {
   private sessions: Session[] = [];
+  private waiting: WaitingRequest | null = null;
   private configKey = "";
   private config: ProviderConfig | null = null;
   private readonly executable: Executable;
@@ -117,64 +132,55 @@ export class ClaudeProvider implements CliProvider {
     this.fillPool();
   }
 
+  /**
+   * Answers on an idle session. When every session is still busy, typically
+   * finishing interrupted turns or starting up, the request waits for the
+   * first one free. Only the newest request waits: the IDE has moved on from
+   * any earlier one.
+   */
   complete(id: string, job: CompletionJob): Promise<CompletionOutcome> {
     this.configure(job);
-    const session =
-      this.sessions.find((candidate) => !candidate.busy) ??
-      (this.sessions.length < MAX_SESSIONS ? this.spawnSession() : null);
-    if (!session) {
-      return Promise.resolve({
+    return new Promise<CompletionOutcome>((resolve) => {
+      this.waiting?.resolve({
         type: "error",
         kind: "error",
-        message: "Claude Code is busy with earlier suggestions.",
+        message: "Superseded by a newer suggestion request.",
       });
-    }
-
-    const outcome = new Promise<CompletionOutcome>((resolve) => {
-      const request: ActiveRequest = {
-        id,
-        started: Date.now(),
-        firstTokenMs: null,
-        text: "",
-        settled: false,
-        resolve,
-        timer: setTimeout(() => {
-          this.finish(session, {
-            type: "error",
-            kind: "error",
-            message: "Claude Code timed out.",
-          });
-          this.killSession(session);
-          this.fillPool();
-        }, COMPLETION_TIMEOUT_MS),
-      };
-      session.busy = true;
-      session.request = request;
-      session.interrupted = false;
-      session.process.stdin.write(
-        JSON.stringify({
-          type: "user",
-          message: { role: "user", content: job.prompt },
-        }) + "\n"
-      );
+      this.waiting = { id, prompt: job.prompt, resolve };
+      this.startWaiting();
     });
-    // Start a replacement while this session answers.
-    this.fillPool();
-    return outcome;
   }
 
   cancel(id: string): void {
+    if (this.waiting?.id === id) {
+      const waiting = this.waiting;
+      this.waiting = null;
+      waiting.resolve({ type: "error", kind: "error", message: "Cancelled." });
+      return;
+    }
     const session = this.sessions.find(
       (candidate) => candidate.request?.id === id
     );
     if (session?.request && !session.request.settled) {
-      clearTimeout(session.request.timer);
-      session.request.settled = true;
+      this.finish(session, {
+        type: "error",
+        kind: "error",
+        message: "Cancelled.",
+      });
       this.interrupt(session);
     }
   }
 
   dispose(): void {
+    if (this.waiting) {
+      const waiting = this.waiting;
+      this.waiting = null;
+      waiting.resolve({
+        type: "error",
+        kind: "error",
+        message: "Settings changed.",
+      });
+    }
     for (const session of [...this.sessions]) {
       if (session.request && !session.request.settled) {
         this.finish(session, {
@@ -199,6 +205,54 @@ export class ClaudeProvider implements CliProvider {
         system: config.system,
       };
     }
+  }
+
+  /** Sends the waiting request to a free session, if there is one yet. */
+  private startWaiting(): void {
+    const waiting = this.waiting;
+    if (!waiting || !this.config) {
+      return;
+    }
+    const session =
+      this.sessions.find((candidate) => !candidate.busy) ??
+      (this.sessions.length < MAX_SESSIONS ? this.spawnSession() : null);
+    if (!session) {
+      return; // The next session to finish its turn starts it.
+    }
+    this.waiting = null;
+    session.busy = true;
+    session.interrupted = false;
+    session.request = {
+      id: waiting.id,
+      started: Date.now(),
+      firstTokenMs: null,
+      text: "",
+      settled: false,
+      resolve: waiting.resolve,
+      timer: setTimeout(
+        () => this.replaceStalled(session, "Claude Code timed out."),
+        COMPLETION_TIMEOUT_MS
+      ),
+    };
+    session.process.stdin.write(
+      JSON.stringify({
+        type: "user",
+        message: { role: "user", content: waiting.prompt },
+      }) + "\n"
+    );
+    // Start a replacement while this session answers.
+    this.fillPool();
+  }
+
+  /** Ends a session whose turn never reported a `result`. */
+  private replaceStalled(session: Session, message: string): void {
+    if (!this.sessions.includes(session)) {
+      return;
+    }
+    this.finish(session, { type: "error", kind: "error", message });
+    this.killSession(session);
+    this.fillPool();
+    this.startWaiting();
   }
 
   private fillPool(): void {
@@ -305,6 +359,7 @@ export class ClaudeProvider implements CliProvider {
             : { ...this.resultOf(request), text: action.result }
         );
       }
+      clearTimeout(request.timer);
       session.request = null;
       session.busy = false;
       session.turns += 1;
@@ -312,6 +367,7 @@ export class ClaudeProvider implements CliProvider {
         this.killSession(session);
       }
       this.fillPool();
+      this.startWaiting();
     }
   }
 
@@ -332,6 +388,13 @@ export class ClaudeProvider implements CliProvider {
       return;
     }
     session.interrupted = true;
+    if (session.request) {
+      clearTimeout(session.request.timer);
+      session.request.timer = setTimeout(
+        () => this.replaceStalled(session, "Claude Code ignored an interrupt."),
+        INTERRUPT_GRACE_MS
+      );
+    }
     session.process.stdin.write(
       JSON.stringify({
         type: "control_request",
@@ -346,8 +409,9 @@ export class ClaudeProvider implements CliProvider {
     if (!request || request.settled) {
       return;
     }
+    // The timer keeps running until the turn's `result`: the session is busy
+    // until then.
     request.settled = true;
-    clearTimeout(request.timer);
     request.resolve(outcome);
   }
 
@@ -356,15 +420,24 @@ export class ClaudeProvider implements CliProvider {
       return;
     }
     this.sessions = this.sessions.filter((candidate) => candidate !== session);
+    if (session.request) {
+      clearTimeout(session.request.timer);
+    }
     const message = session.stderr() || `Claude Code ${reason}.`;
     this.finish(session, {
       type: "error",
       kind: looksLikeAuthFailure(message) ? "auth" : "error",
       message,
     });
+    // A start-up failure must not respawn in a loop, so only a request that
+    // was already waiting gets a fresh session.
+    this.startWaiting();
   }
 
   private killSession(session: Session): void {
+    if (session.request) {
+      clearTimeout(session.request.timer);
+    }
     this.sessions = this.sessions.filter((candidate) => candidate !== session);
     session.process.stdin.end();
     session.process.kill();
