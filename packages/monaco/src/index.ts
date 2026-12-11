@@ -8,3 +8,4 @@ export * from "./typescript/string-completion-provider";
 export * from "./typescript/semantic-tokens";
 export * from "./typescript/vfs";
 export * from "./typescript/language-service";
+export * from "./typescript/own-declarations";

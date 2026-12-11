@@ -89,4 +89,61 @@ test.describe("Scripts — quick navigation", () => {
       )
     ).toHaveText("3");
   });
+
+  test("Ctrl+click on a member of the script's own types reveals it there", async ({
+    optionsPage,
+    clearStorage,
+    seedStorage,
+  }) => {
+    const script = buildUserscript({
+      name: "Own types",
+      typeDefinitions: [
+        "// padding",
+        "",
+        "export interface Settings {",
+        "  enabled: boolean;",
+        "}",
+      ].join("\n"),
+      code: {
+        source: {
+          typescript: "const settings: Settings = { enabled: true };",
+          scss: "",
+        },
+        compiled: { javascript: "", css: "" },
+      },
+    });
+
+    await clearStorage(optionsPage);
+    await seedStorage(optionsPage, {
+      [`userscript:${script.id}`]: script,
+      globalState: {
+        activeSidebarTab: "scripts",
+        selectedScriptId: script.id,
+      },
+    });
+    await optionsPage.reload();
+
+    const options = new OptionsPage(optionsPage);
+    await options.waitForReady();
+    await options.waitForEditorReady();
+    await waitForTypescriptEditorText(optionsPage, "const settings: Settings");
+
+    const usage = optionsPage
+      .locator("[data-testid='typescript-source'] .view-line span")
+      .filter({ hasText: /^Settings$/ })
+      .last();
+    const typesActiveLine = optionsPage.locator(
+      "[data-testid='typescript-definitions'] .active-line-number"
+    );
+    // Definitions need the language service; retry until the link resolves.
+    await expect(async () => {
+      await usage.click({ modifiers: ["ControlOrMeta"] });
+      await expect(typesActiveLine).toHaveText("3", { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(
+      optionsPage.locator(
+        "[data-testid='typescript-definitions'] .monaco-editor.focused"
+      )
+    ).toBeVisible();
+  });
 });
