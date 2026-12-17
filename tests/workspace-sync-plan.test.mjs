@@ -68,18 +68,18 @@ function files(projection) {
 describe("workspace projection", () => {
   it("projects all mains, active ambient types, offscreen exported types, and only active or dirty styles", () => {
     const active = buildUserscriptFixture({
+      name: "active",
       id: "active",
-      moduleName: "active",
       typeDefinitions: "declare const Own: number;",
     });
     const exported = buildUserscriptFixture({
+      name: "exported",
       id: "exported",
-      moduleName: "exported",
       typeDefinitions: "export type Public = number;",
     });
     const ambient = buildUserscriptFixture({
+      name: "ambient",
       id: "ambient",
-      moduleName: "ambient",
       typeDefinitions: "declare const Hidden: number;",
     });
     const dirty = draftFromScript(ambient);
@@ -113,7 +113,7 @@ describe("workspace projection", () => {
   });
 
   it("projects every enabled CDN module with an import name, typed or not", () => {
-    const script = buildUserscriptFixture({ id: "a", moduleName: "a" });
+    const script = buildUserscriptFixture({ name: "a", id: "a" });
     const modules = {
       typed: buildModuleFixture({ id: "typed", packageName: "typed" }),
       untyped: buildModuleFixture({
@@ -136,8 +136,8 @@ describe("workspace projection", () => {
   });
 
   it("changes model membership on selection/export edits and preserves the existing signature gate", () => {
-    const a = buildUserscriptFixture({ id: "a", moduleName: "a" });
-    const b = buildUserscriptFixture({ id: "b", moduleName: "b" });
+    const a = buildUserscriptFixture({ name: "a", id: "a" });
+    const b = buildUserscriptFixture({ name: "b", id: "b" });
     const input = projectionInput([a, b]);
     const first = projectWorkspace(input);
     assert.equal(projectWorkspace(input, first.signature), null);
@@ -296,9 +296,16 @@ describe("workspace invalidation", () => {
     const script = buildUserscriptFixture();
     const input = projectionInput([script]);
     const initial = projectWorkspace(input);
-    script.name = "Renamed";
+    script.urlPatterns = ["https://changed.example/*"];
     script.updatedAt++;
     script.code.compiled.css = ".saved {}";
     assert.equal(projectWorkspace(input, initial.signature), null);
+  });
+  it("re-projects when a rename or move changes a script's import path", () => {
+    const script = buildUserscriptFixture();
+    const input = projectionInput([script]);
+    const initial = projectWorkspace(input);
+    script.package = "tools";
+    assert.notEqual(projectWorkspace(input, initial.signature), null);
   });
 });

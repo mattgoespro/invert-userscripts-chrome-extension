@@ -2,8 +2,14 @@
  * Minimal userscript / module fixtures for unit tests.
  */
 
-export function buildUserscriptFixture(overrides = {}) {
+export function buildUserscriptFixture(input = {}) {
   const now = 1_700_000_000_000;
+  // Tests name a script's import path with `moduleName`; the path is now the
+  // script's name, so a non-empty `moduleName` names a script given no name.
+  const { moduleName, ...overrides } = input;
+  if (moduleName && overrides.name === undefined) {
+    overrides.name = moduleName;
+  }
 
   return {
     id: "script-1",
@@ -11,7 +17,7 @@ export function buildUserscriptFixture(overrides = {}) {
     enabled: true,
     status: "saved",
     shared: false,
-    moduleName: "test-script",
+    package: "",
     sharedScripts: [],
     globalModules: [],
     typeDefinitions: "",

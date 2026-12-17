@@ -1,5 +1,6 @@
 import { ErrorBoundary } from "@/shared/components/error-boundary/ErrorBoundary";
 import { ToastProvider } from "@/shared/components/toast/ToastProvider";
+import { ConfirmDialogProvider } from "@/shared/components/dialog/ConfirmDialog";
 import { CommandRegistryProvider } from "@/shared/contexts/command-registry.context";
 import { store } from "@/shared/store/store";
 import { StrictMode } from "react";
@@ -16,9 +17,11 @@ createRoot(document.getElementById("root")).render(
       <Provider store={store}>
         <CommandRegistryProvider>
           <ToastProvider>
-            <UiBootstrap>
-              <InvertIde />
-            </UiBootstrap>
+            <ConfirmDialogProvider>
+              <UiBootstrap>
+                <InvertIde />
+              </UiBootstrap>
+            </ConfirmDialogProvider>
           </ToastProvider>
         </CommandRegistryProvider>
       </Provider>

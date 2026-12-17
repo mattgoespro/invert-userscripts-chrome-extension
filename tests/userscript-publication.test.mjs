@@ -239,7 +239,7 @@ describe("userscript publication", () => {
       moduleName: "occupied",
     });
     await assert.rejects(
-      publishMetadata(h.id, { moduleName: "occupied" }, h.context),
+      publishMetadata(h.id, { name: "occupied" }, h.context),
       /already used/
     );
     assert.deepEqual(h.calls, []);

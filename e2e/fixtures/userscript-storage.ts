@@ -6,7 +6,7 @@ type StoredUserscriptPayload = {
   status?: Userscript["status"];
   error?: true;
   shared?: true;
-  moduleName?: string;
+  package?: string;
   sharedScripts?: string[];
   globalModules?: string[];
   typeDefinitions?: string;
@@ -57,8 +57,8 @@ function serializeUserscript(script: Userscript): StoredUserscriptPayload {
     payload.shared = true;
   }
 
-  if (script.moduleName.trim().length > 0) {
-    payload.moduleName = script.moduleName;
+  if (script.package?.trim()) {
+    payload.package = script.package.trim();
   }
 
   if (script.sharedScripts.length > 0) {

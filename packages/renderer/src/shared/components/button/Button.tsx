@@ -29,6 +29,7 @@ const buttonVariants = cva(
 );
 
 type ButtonProps = {
+  ref?: React.Ref<HTMLButtonElement>;
   onClick?: () => void;
   disabled?: boolean;
   children: React.ReactNode;

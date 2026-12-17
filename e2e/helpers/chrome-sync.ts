@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 export type StoredUserscriptSummary = {
   id: string;
   name: string;
+  package: string;
   typescript: string;
   typeDefinitions: string;
   enabled: boolean;
@@ -20,6 +21,7 @@ export async function readStoredUserscripts(
     const summaries: Array<{
       id: string;
       name: string;
+      package: string;
       typescript: string;
       typeDefinitions: string;
       enabled: boolean;
@@ -74,6 +76,7 @@ export async function readStoredUserscripts(
 
       return JSON.parse(new TextDecoder().decode(decodedBytes)) as {
         name?: string;
+        package?: string;
         enabled?: true;
         typeDefinitions?: string;
         code?: { source?: { typescript?: string } };
@@ -103,6 +106,7 @@ export async function readStoredUserscripts(
       summaries.push({
         id: scriptId,
         name: payload.name ?? "",
+        package: payload.package ?? "",
         typescript: payload.code?.source?.typescript ?? "",
         typeDefinitions: payload.typeDefinitions ?? "",
         enabled: payload.enabled === true,

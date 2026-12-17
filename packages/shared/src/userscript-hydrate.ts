@@ -1,4 +1,8 @@
-import type { CompiledCodeEntry, Userscript } from "./model";
+import {
+  normalizePackagePath,
+  type CompiledCodeEntry,
+  type Userscript,
+} from "./model";
 
 /**
  * Normalize a userscript entity after storage/IDE reads so optional fields are
@@ -8,6 +12,7 @@ export function normalizeUserscript(script: Userscript): Userscript {
   return {
     ...script,
     typeDefinitions: script.typeDefinitions ?? "",
+    package: normalizePackagePath(script.package),
   };
 }
 

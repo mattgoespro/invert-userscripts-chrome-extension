@@ -121,15 +121,15 @@ test.describe("Scripts — metadata", () => {
     await expect(patterns).toContainText("https://github.com/*");
   });
 
-  test("script marked as shared shows module name field", async ({
+  test("a shared script shows its read-only import path", async ({
     optionsPage,
     clearStorage,
     seedStorage,
   }) => {
     const script = buildUserscript({
-      name: "SharedScript",
+      name: "my-module",
+      package: "tools",
       shared: true,
-      moduleName: "my-module",
     });
     await clearStorage(optionsPage);
     await seedStorage(optionsPage, { [`userscript:${script.id}`]: script });
@@ -139,12 +139,13 @@ test.describe("Scripts — metadata", () => {
     const scripts = new ScriptsPage(optionsPage);
 
     await options.waitForReady();
-    await scripts.selectScript("SharedScript");
+    await scripts.setPackageExpanded("tools", true);
+    await scripts.selectScript("my-module");
     await scripts.openDetailsSection("Share as a module");
 
-    const moduleNameInput = optionsPage.getByPlaceholder("module-name");
-    await expect(moduleNameInput).toBeVisible();
-    await expect(moduleNameInput).toHaveValue("my-module");
+    await expect(optionsPage.getByTestId("script-import-path")).toContainText(
+      "scripts/tools/my-module/main"
+    );
   });
 
   test("runAt can be changed in script options and persists", async ({
@@ -260,14 +261,16 @@ test("the script list switch toggles without selecting, and rows work by keyboar
     scripts.scriptListPanel.getByRole("checkbox", { name: "Enable RowSecond" })
   ).not.toBeChecked();
 
-  const row = scripts.scriptListPanel.getByRole("button", {
+  const row = scripts.scriptListPanel.getByRole("treeitem", {
     name: "RowSecond",
-    exact: true,
   });
   await row.focus();
   await optionsPage.keyboard.press("Enter");
   await expect(selected).toContainText("RowSecond");
-  await expect(scripts.scriptNameInput).toHaveValue("RowSecond");
+  await expect(scripts.scriptTitle).toHaveAttribute(
+    "data-script-name",
+    "RowSecond"
+  );
 });
 
 test("the name field follows a rename made elsewhere", async ({
@@ -283,12 +286,16 @@ test("the name field follows a rename made elsewhere", async ({
   const scripts = new ScriptsPage(optionsPage);
   await options.waitForReady();
   await scripts.selectScript("BeforeRename");
-  await expect(scripts.scriptNameInput).not.toBeFocused();
+  await expect(scripts.scriptTitle).toBeVisible();
 
   await seedStorage(optionsPage, {
     [`userscript:${script.id}`]: { ...script, name: "AfterRename" },
   });
-  await expect(scripts.scriptNameInput).toHaveValue("AfterRename", {
-    timeout: 15_000,
-  });
+  await expect(scripts.scriptTitle).toHaveAttribute(
+    "data-script-name",
+    "AfterRename",
+    {
+      timeout: 15_000,
+    }
+  );
 });

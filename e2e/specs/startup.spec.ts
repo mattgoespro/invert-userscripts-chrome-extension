@@ -14,8 +14,7 @@ test("clean startup skips redundant updates and bulk-checks cached scripts", asy
 }) => {
   const scripts = Array.from({ length: 11 }, (_, index) =>
     buildUserscript({
-      name: `Startup ${index}`,
-      moduleName: `startup${index}`,
+      name: `startup${index}`,
       enabled: false,
     })
   );

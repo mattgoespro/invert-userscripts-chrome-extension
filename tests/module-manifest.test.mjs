@@ -29,9 +29,9 @@ test("analysis ignores comments and erased imports while preserving multiline va
 });
 test("graph orders dependencies and reports cycles and non-shared runtime references", () => {
   const scripts = {
-    a: buildUserscriptFixture({ id: "a", shared: true, moduleName: "a" }),
-    b: buildUserscriptFixture({ id: "b", shared: true, moduleName: "b" }),
-    c: buildUserscriptFixture({ id: "c", shared: false, moduleName: "" }),
+    a: buildUserscriptFixture({ name: "a", id: "a", shared: true }),
+    b: buildUserscriptFixture({ name: "b", id: "b", shared: true }),
+    c: buildUserscriptFixture({ name: "c", id: "c", shared: false }),
   };
   const manifests = {
     a: analyzeModule('import { b } from "scripts/b/main";'),
@@ -67,9 +67,9 @@ test("analysis marks unsupported dynamic imports and re-exports explicitly", () 
 });
 test("affected consumers follow multiline runtime edges and ignore type-only edges", () => {
   const scripts = {
-    a: buildUserscriptFixture({ id: "a", moduleName: "a", shared: true }),
-    b: buildUserscriptFixture({ id: "b", moduleName: "b", shared: true }),
-    c: buildUserscriptFixture({ id: "c", moduleName: "c" }),
+    a: buildUserscriptFixture({ name: "a", id: "a", shared: true }),
+    b: buildUserscriptFixture({ name: "b", id: "b", shared: true }),
+    c: buildUserscriptFixture({ name: "c", id: "c" }),
   };
   const manifests = {
     a: analyzeModule(""),

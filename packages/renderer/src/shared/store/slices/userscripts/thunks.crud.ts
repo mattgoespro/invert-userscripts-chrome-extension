@@ -3,7 +3,11 @@ import {
   acceptPublishedScript,
 } from "./actions.publication";
 import { createAsyncThunk } from "@reduxjs/toolkit/react";
-import type { Userscript } from "@shared/model";
+import {
+  getAvailableChildName,
+  normalizePackagePath,
+  type Userscript,
+} from "@shared/model";
 import { ChromeSyncStorage, CompiledCodeStorage } from "@shared/storage";
 import {
   publishNewScript,
@@ -15,18 +19,31 @@ import { sendSetEnabledMessage } from "./messaging";
 import type { RootState } from "../../store";
 import { DefaultNewUserscriptName } from "./state.userscripts";
 
+export interface CreateUserscriptArgs {
+  /** Explorer package to create the script in ("" or omitted: top level). */
+  package?: string;
+  /** Preferred name; a numeric suffix is added when it's taken. */
+  name?: string;
+}
+
 export const createUserscript = createAsyncThunk(
   "userscripts/createUserscript",
-  async (_, { dispatch }) => {
+  async (args: CreateUserscriptArgs | undefined, { dispatch, getState }) => {
     const timestamp = Date.now();
     const id = uuid();
+    const packagePath = normalizePackagePath(args?.package);
+    const name = getAvailableChildName(
+      Object.values((getState() as RootState).userscripts.scripts),
+      packagePath,
+      args?.name ?? DefaultNewUserscriptName
+    );
     const script: Userscript = {
       id,
-      name: DefaultNewUserscriptName,
+      name,
       enabled: false,
       status: "saved",
       shared: false,
-      moduleName: "",
+      package: packagePath,
       sharedScripts: [],
       globalModules: [],
       typeDefinitions: "",

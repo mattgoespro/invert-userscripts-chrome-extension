@@ -60,7 +60,6 @@ for (const runAt of ["beforePageLoad", "afterPageLoad"] as const) {
       name: "Navigation errors",
       shared: false,
       enabled: true,
-      moduleName: "",
       runAt,
       urlPatterns: [origin + "/*"],
       code: {

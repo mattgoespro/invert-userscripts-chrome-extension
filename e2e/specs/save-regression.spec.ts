@@ -37,8 +37,7 @@ for (const backend of ["legacy", "transactional"] as const) {
       seedStorage,
     }) => {
       const script = buildUserscript({
-        name: "Toast save regression",
-        moduleName: "toasts",
+        name: "toasts",
         enabled: false,
         shared: true,
         code: {

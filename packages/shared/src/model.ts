@@ -35,7 +35,12 @@ export interface Userscript {
   status: UserscriptStatus;
   error?: boolean;
   shared: boolean;
-  moduleName: string;
+  /**
+   * Explorer package the script lives in, as a `/`-separated path ("" for the
+   * root). Together with the name it forms the import path
+   * `scripts/<package>/<name>/main`.
+   */
+  package: string;
   sharedScripts: string[];
   /**
    * @deprecated CDN modules are injected from the script's imports. Kept so
@@ -120,55 +125,181 @@ export interface CompiledCodeEntry {
 export interface SharedScriptInfo {
   id: string;
   name: string;
-  moduleName: string;
+  package: string;
   sourceCode: string;
   typeDefinitions: string;
 }
 
+/** Separates packages and the script name in module paths. */
+export const MODULE_PATH_SEPARATOR = "/";
+
+const PATH_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 /**
- * Sanitizes a userscript name into a valid kebab-case module name.
- * Lowercases, replaces non-alphanumeric character runs with a single hyphen,
- * and trims leading/trailing hyphens.
+ * Why `segment` cannot name a package or script in the Explorer, or undefined
+ * when it can. Segments become import path parts, so they are limited to
+ * letters, digits, `.`, `_` and `-`, starting with a letter or digit.
  */
-export function sanitizeModuleName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+export function describeInvalidPathSegment(segment: string): string | undefined {
+  if (segment.length === 0) {
+    return "Enter a name.";
+  }
+
+  if (segment.length > 100) {
+    return "Names can be at most 100 characters.";
+  }
+
+  if (!PATH_SEGMENT_PATTERN.test(segment)) {
+    return "Use letters, digits, “.”, “_” and “-”, starting with a letter or digit.";
+  }
+
+  return undefined;
+}
+
+export function isValidPathSegment(segment: string): boolean {
+  return describeInvalidPathSegment(segment) === undefined;
 }
 
 /**
- * Resolves the module path segment used in `scripts/<path>/main|types` import
- * specifiers and Monaco model URIs. Falls back to the script ID when metadata
- * is empty or sanitizes to nothing.
+ * Turns free text into a valid path segment: runs of other characters become
+ * a single hyphen. A valid segment is returned unchanged.
+ */
+export function toPathSegment(name: string): string {
+  return name
+    .trim()
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/^[^A-Za-z0-9]+/, "")
+    .replace(/-+$/, "");
+}
+
+/** Normalizes a package path: trims segments and drops empty ones. */
+export function normalizePackagePath(packagePath: string | undefined): string {
+  return (packagePath ?? "")
+    .split(MODULE_PATH_SEPARATOR)
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length > 0)
+    .join(MODULE_PATH_SEPARATOR);
+}
+
+/** Joins a parent package path and a child segment. */
+export function joinModulePath(parent: string, segment: string): string {
+  return parent ? `${parent}${MODULE_PATH_SEPARATOR}${segment}` : segment;
+}
+
+/** The package containing `path` ("" at the root). */
+export function getParentPath(path: string): string {
+  const index = path.lastIndexOf(MODULE_PATH_SEPARATOR);
+  return index === -1 ? "" : path.slice(0, index);
+}
+
+/** The last segment of `path`. */
+export function getPathLeaf(path: string): string {
+  const index = path.lastIndexOf(MODULE_PATH_SEPARATOR);
+  return index === -1 ? path : path.slice(index + 1);
+}
+
+/** True when `path` is `ancestor` or lies inside it. */
+export function isPathWithin(path: string, ancestor: string): boolean {
+  if (ancestor === "") {
+    return true;
+  }
+
+  return (
+    path === ancestor || path.startsWith(ancestor + MODULE_PATH_SEPARATOR)
+  );
+}
+
+/** The script's package path, normalized ("" at the root). */
+export function getScriptPackage(script: { package?: string }): string {
+  return normalizePackagePath(script.package);
+}
+
+/**
+ * Resolves the module path used in `scripts/<path>/main|types` import
+ * specifiers: the script's package followed by its name. Falls back to the
+ * script ID when the name has no usable characters.
  */
 export function getScriptModulePath(script: {
   id: string;
-  moduleName?: string;
+  name?: string;
+  package?: string;
 }): string {
-  return sanitizeModuleName(script.moduleName?.trim() ?? "") || script.id;
+  const segment = toPathSegment(script.name ?? "") || script.id;
+  return joinModulePath(getScriptPackage(script), segment);
+}
+
+/** Every package path that contains at least one script, ancestors included. */
+export function getPackagePaths(
+  scripts: Iterable<{ package?: string }>
+): Set<string> {
+  const paths = new Set<string>();
+
+  for (const script of scripts) {
+    let path = getScriptPackage(script);
+
+    while (path && !paths.has(path)) {
+      paths.add(path);
+      path = getParentPath(path);
+    }
+  }
+
+  return paths;
 }
 
 /**
  * Another script already owns this Monaco / import path
- * (`scripts/<path>/main`). Callers must reject the write so two editors cannot
- * share one model URI.
+ * (`scripts/<path>/main`), compared case-insensitively. Callers must reject
+ * the write so two editors cannot share one model URI.
  */
 export function findDuplicateModulePathScript(
-  scripts: Iterable<Pick<Userscript, "id" | "moduleName" | "name">>,
-  candidate: { id: string; moduleName?: string }
-): Pick<Userscript, "id" | "moduleName" | "name"> | undefined {
-  const path = getScriptModulePath(candidate);
+  scripts: Iterable<Pick<Userscript, "id" | "name"> & { package?: string }>,
+  candidate: { id: string; name?: string; package?: string }
+): (Pick<Userscript, "id" | "name"> & { package?: string }) | undefined {
+  const path = getScriptModulePath(candidate).toLowerCase();
 
   for (const script of scripts) {
     if (script.id === candidate.id) {
       continue;
     }
 
-    if (getScriptModulePath(script) === path) {
+    if (getScriptModulePath(script).toLowerCase() === path) {
       return script;
     }
   }
 
   return undefined;
+}
+
+/**
+ * The first free name, `base`, `base-2`, `base-3`…, for a new script or
+ * package inside `packagePath`, compared case-insensitively against the
+ * scripts and packages already there.
+ */
+export function getAvailableChildName(
+  scripts: Iterable<{ id: string; name?: string; package?: string }>,
+  packagePath: string,
+  base: string,
+  extraTaken: Iterable<string> = []
+): string {
+  const list = [...scripts];
+  const parent = normalizePackagePath(packagePath);
+  const taken = new Set<string>(
+    [...extraTaken].map((path) => path.toLowerCase())
+  );
+
+  for (const script of list) {
+    taken.add(getScriptModulePath(script).toLowerCase());
+  }
+
+  for (const path of getPackagePaths(list)) {
+    taken.add(path.toLowerCase());
+  }
+
+  for (let suffix = 1; ; suffix++) {
+    const candidate = suffix === 1 ? base : `${base}-${suffix}`;
+
+    if (!taken.has(joinModulePath(parent, candidate).toLowerCase())) {
+      return candidate;
+    }
+  }
 }

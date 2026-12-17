@@ -2,6 +2,7 @@ import { Button } from "@/shared/components/button/Button";
 import { Input } from "@/shared/components/input/Input";
 import { PageHeader } from "@/shared/components/page-header/PageHeader";
 import { useToast } from "@/shared/components/toast/ToastProvider";
+import { useConfirm } from "@/shared/components/dialog/ConfirmDialog";
 import { Typography } from "@/shared/components/typography/Typography";
 import { useAppDispatch, useAppSelector } from "@/shared/store/hooks";
 import { selectUserscript } from "@/shared/store/select-userscript";
@@ -29,6 +30,7 @@ type DialogState =
 export function ModulesPage() {
   const dispatch = useAppDispatch();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const modules = useAppSelector(selectModules);
   const scripts = useAppSelector(selectAllUserscripts);
   const [newUrl, setNewUrl] = useState("");
@@ -112,7 +114,13 @@ export function ModulesPage() {
   };
 
   const handleDelete = async (module: GlobalModule): Promise<void> => {
-    if (!confirm(`Delete ${module.name}?`)) {
+    const confirmed = await confirm({
+      title: "Delete module",
+      message: `Delete ${module.name}? Scripts that import it stop loading it.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!confirmed) {
       return;
     }
     try {

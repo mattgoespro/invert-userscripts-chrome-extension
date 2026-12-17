@@ -302,8 +302,7 @@ test("versions with different code stay a conflict", () => {
 });
 
 test("an identical copy under another ID gets the same tombstone on every browser", () => {
-  const script = (id) =>
-    buildUserscriptFixture({ id, name: id, moduleName: "toasts" });
+  const script = (id) => buildUserscriptFixture({ id, name: "toasts" });
   const mirror = (localId, remoteId) => {
     const state = emptyRepositoryState();
     state.documents[localId] = {

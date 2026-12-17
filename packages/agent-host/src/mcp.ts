@@ -38,7 +38,7 @@ const NOT_STARTED =
 
 const INSTRUCTIONS = `Invert IDE manages TypeScript/SCSS userscripts that Chrome injects into pages matching their URL patterns.
 Workflow: list_scripts, then get_script for source and revision. Change it with update_script, passing that revision as expectedRevision; re-read after each update, because the revision changes. Check types and the build with get_diagnostics. To test, enable the script and call test_script, then inspect the page with inspect_dom or evaluate and read later output with read_console.
-Scripts import other scripts as "scripts/<module>/main". Saved changes apply to matching open tabs at once.`;
+Scripts live in Explorer packages and import each other as "scripts/<package>/<name>/main". Changing a script's name or package rewrites the scripts that import it. Saved changes apply to matching open tabs at once.`;
 
 type JsonRpcId = string | number;
 

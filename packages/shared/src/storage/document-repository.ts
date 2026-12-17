@@ -153,10 +153,15 @@ export function applyMutation(
       ).heads;
     }
   }
-  for (const document of Object.values(next.documents)) {
+  // Only the written documents are checked, so names that already collide
+  // elsewhere don't block unrelated saves.
+  const writtenScripts = command.writes
+    .map((write) => next.documents[write.id]?.script)
+    .filter((script): script is NonNullable<typeof script> => !!script);
+  for (const script of writtenScripts) {
     const duplicate = findDuplicateModulePathScript(
       Object.values(next.documents).map((item) => item.script),
-      document.script
+      script
     );
     if (duplicate) {
       return {

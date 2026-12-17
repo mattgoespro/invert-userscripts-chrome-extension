@@ -11,14 +11,12 @@ describe("resolveSharedScriptIdsFromSourceOrThrow", () => {
       shared: {
         id: "shared",
         shared: true,
-        moduleName: "utils",
-        name: "Utils",
+        name: "utils",
       },
       consumer: {
         id: "consumer",
         shared: false,
-        moduleName: "app",
-        name: "App",
+        name: "app",
       },
     };
 
@@ -46,13 +44,11 @@ describe("resolveSharedScriptIdsFromSourceOrThrow", () => {
       shared: {
         id: "shared",
         shared: true,
-        moduleName: "utils",
-        name: "Utils",
+        name: "utils",
       },
       consumer: {
         id: "consumer",
         shared: false,
-        moduleName: "",
         name: "App",
       },
     };
@@ -73,13 +69,11 @@ import { y } from "scripts/missing/main";`
       [exporterId]: {
         id: exporterId,
         shared: false,
-        moduleName: exporterId,
-        name: "Logger",
+        name: exporterId,
       },
       consumer: {
         id: "consumer",
         shared: false,
-        moduleName: "",
         name: "DOM Interaction | Utilities",
       },
     };
@@ -97,13 +91,12 @@ import { y } from "scripts/missing/main";`
     assert.throws(
       () =>
         resolveSharedScriptIdsFromSourceOrThrow(
-          { id: "utils", name: "Utils", shared: true, moduleName: "utils" },
+          { id: "utils", name: "utils", shared: true },
           {
             utils: {
               id: "utils",
-              name: "Utils",
+              name: "utils",
               shared: true,
-              moduleName: "utils",
             },
           },
           `import { x } from "scripts/utils/main";`
@@ -117,8 +110,8 @@ describe("hasSharedJavascriptConfigChanged", () => {
   it("returns true when sharedScripts differ", () => {
     assert.equal(
       hasSharedJavascriptConfigChanged(
-        { shared: true, moduleName: "a", sharedScripts: ["x"] },
-        { shared: true, moduleName: "a", sharedScripts: ["y"] }
+        { name: "a", shared: true, sharedScripts: ["x"] },
+        { name: "a", shared: true, sharedScripts: ["y"] }
       ),
       true
     );
@@ -127,8 +120,8 @@ describe("hasSharedJavascriptConfigChanged", () => {
   it("returns false when shared config is unchanged", () => {
     assert.equal(
       hasSharedJavascriptConfigChanged(
-        { shared: true, moduleName: "a", sharedScripts: ["x"] },
-        { shared: true, moduleName: "a", sharedScripts: ["x"] }
+        { name: "a", shared: true, sharedScripts: ["x"] },
+        { name: "a", shared: true, sharedScripts: ["x"] }
       ),
       false
     );

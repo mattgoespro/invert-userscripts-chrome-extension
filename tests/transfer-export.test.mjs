@@ -12,7 +12,6 @@ test("buildUserscriptsTransferFile exports scripts sorted by createdAt with deri
     id: "newer",
     name: "Newer",
     createdAt: 200,
-    moduleName: "newer",
     globalModules: ["mod-1"],
     typeDefinitions: "export type Newer = string;",
     code: {
@@ -26,7 +25,7 @@ test("buildUserscriptsTransferFile exports scripts sorted by createdAt with deri
     id: "older",
     name: "Older",
     createdAt: 100,
-    moduleName: "older",
+    package: "legacy/ui",
     shared: true,
     urlPatterns: ["https://example.com/*"],
     runAt: "beforePageLoad",
@@ -53,7 +52,8 @@ test("buildUserscriptsTransferFile exports scripts sorted by createdAt with deri
     enabled: true,
     urlPatterns: ["https://example.com/*"],
     runAt: "beforePageLoad",
-    moduleName: "older",
+    package: "legacy/ui",
+    shared: true,
     sources: {
       typescript: "export const older = true;",
       "typescript-declarations": "",
@@ -78,10 +78,9 @@ test("buildUserscriptsTransferFile exports scripts sorted by createdAt with deri
 test("buildUserscriptsTransferFile round-trips through stringify and validate", () => {
   const shared = buildUserscriptFixture({
     id: "shared-1",
-    name: "Shared Util",
+    name: "util",
     createdAt: 1,
     shared: true,
-    moduleName: "util",
     code: {
       source: {
         typescript: "export const util = 1;",
@@ -93,7 +92,6 @@ test("buildUserscriptsTransferFile round-trips through stringify and validate", 
     id: "consumer-1",
     name: "Consumer",
     createdAt: 2,
-    moduleName: "consumer",
     code: {
       source: {
         typescript: `import { util } from "scripts/util/main";\nexport const c = util;`,
@@ -118,8 +116,8 @@ test("buildUserscriptsTransferFile round-trips through stringify and validate", 
   assert.ok(validated.file);
   assert.equal(validated.file.userscripts.length, 2);
   assert.deepEqual(
-    validated.file.userscripts.map((entry) => entry.moduleName),
-    ["util", "consumer"]
+    validated.file.userscripts.map((entry) => entry.name),
+    ["util", "Consumer"]
   );
   assert.deepEqual(validated.file.userscripts[1].sharedImports, ["util"]);
 });

@@ -39,7 +39,6 @@ test("importing an untyped CDN module injects it and binds its global", async ({
     name: "CDN consumer",
     shared: false,
     enabled: true,
-    moduleName: "",
     urlPatterns: [origin + "/*"],
     code: {
       source: { typescript: source, scss: "" },

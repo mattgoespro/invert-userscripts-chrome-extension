@@ -45,8 +45,7 @@ test.describe("Editor error lens", () => {
   }) => {
     const brokenSource = 'export const count: number = "wrong";';
     const broken = buildUserscript({
-      name: "Broken Lens",
-      moduleName: "broken-lens",
+      name: "broken-lens",
       enabled: false,
       code: {
         source: { typescript: brokenSource, scss: "" },
@@ -54,8 +53,7 @@ test.describe("Editor error lens", () => {
       },
     });
     const clean = buildUserscript({
-      name: "Clean Lens",
-      moduleName: "clean-lens",
+      name: "clean-lens",
       enabled: false,
       code: {
         source: { typescript: "export const clean = 1;", scss: "" },
@@ -129,8 +127,7 @@ test.describe("Editor error lens", () => {
   }, testInfo) => {
     await optionsPage.setViewportSize({ width: 1440, height: 900 });
     const script = buildUserscript({
-      name: "Lens Severities",
-      moduleName: "lens-severities",
+      name: "lens-severities",
       enabled: false,
       typeDefinitions: "declare const bad: MissingErrorLensType;",
       code: {
@@ -196,10 +193,11 @@ test.describe("Editor error lens", () => {
     await expect(
       scssEditor.locator(".error-lens-line-warning").first()
     ).toBeVisible();
-    const scriptLabel = optionsPage
-      .getByRole("button", { name: script.name, exact: true })
-      .locator("xpath=..");
-    const scriptRow = scriptLabel.locator("xpath=..");
+    const scriptRow = optionsPage
+      .getByTestId(`explorer-script-${script.id}`)
+      .locator("div.group")
+      .first();
+    const scriptLabel = scriptRow.getByText(script.name, { exact: true });
     const rowCount = scriptRow.getByTitle(/^\d+ problems?$/);
     const drawerCount = optionsPage
       .getByRole("tab", { name: /^Problems \d+$/ })

@@ -20,7 +20,6 @@ test("an injection error stays on screen and expands to its reason", async ({
     name: "Throws",
     enabled: false,
     shared: false,
-    moduleName: "",
     urlPatterns: ["https://alerts.invert.test/*"],
     code: {
       source: { typescript: code, scss: "" },

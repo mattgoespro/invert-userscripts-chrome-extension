@@ -1,5 +1,5 @@
 /**
- * Pure helpers for `"scripts/<module>/<main|types>"` import-specifier completion.
+ * Pure helpers for `"scripts/<package>/<module>/<main|types>"` import-specifier completion.
  * Kept free of Monaco so unit tests can cover matching without loading the editor.
  */
 
@@ -26,6 +26,13 @@ export type ModuleSpecifierSuggestion =
       insertText: string;
       detail: string;
       documentation: string;
+    }
+  | {
+      kind: "package";
+      packagePath: string;
+      label: string;
+      insertText: string;
+      detail: string;
     };
 
 const SPECIFIER_PREFIX_PATTERN =
@@ -48,46 +55,75 @@ export function matchScriptsSpecifierPrefix(
 }
 
 /**
- * Builds completion candidates for a typed `scripts/<path>` prefix.
+ * Builds completion candidates for a typed `scripts/<path>` prefix, one path
+ * level at a time: packages and scripts inside the typed package, then
+ * `main`/`types` once the path names a script. `insertText` replaces only the
+ * segment after the last `/`.
  */
 export function getModuleSpecifierSuggestions(
   typedPath: string,
   modules: SharedModuleSpecifierInfo[],
   entries: readonly ("main" | "types")[] = ["main", "types"]
 ): ModuleSpecifierSuggestion[] {
-  const segmentEnd = typedPath.indexOf("/");
+  const slashIndex = typedPath.lastIndexOf("/");
+  const prefix = slashIndex === -1 ? "" : typedPath.slice(0, slashIndex);
 
-  if (segmentEnd !== -1) {
-    const moduleName = typedPath.slice(0, segmentEnd);
-    const known = modules.some((info) => info.moduleName === moduleName);
-
-    if (!known) {
-      return [];
-    }
-
+  if (prefix && modules.some((info) => info.moduleName === prefix)) {
     return entries.map((entry) => ({
       kind: "entry" as const,
-      moduleName,
+      moduleName: prefix,
       entry,
       label: entry,
       insertText: entry,
-      detail: `scripts/${moduleName}/${entry}`,
+      detail: `scripts/${prefix}/${entry}`,
     }));
   }
 
-  return modules.flatMap((info) =>
-    entries.map((entry) => ({
-      kind: "module-entry" as const,
-      moduleName: info.moduleName,
-      entry,
-      label: `${info.moduleName}/${entry}`,
-      insertText: `${info.moduleName}/${entry}`,
-      detail: info.scriptName,
-      documentation:
-        `Userscript: ${info.scriptName}` +
-        (info.shared === false
-          ? " — Editor reference; set a module name to make it runnable as a shared dependency."
-          : ""),
-    }))
-  );
+  const base = prefix ? prefix + "/" : "";
+  const suggestions: ModuleSpecifierSuggestion[] = [];
+  const packages = new Set<string>();
+
+  for (const info of modules) {
+    if (!info.moduleName.startsWith(base)) {
+      continue;
+    }
+
+    const rest = info.moduleName.slice(base.length);
+    const childSlash = rest.indexOf("/");
+
+    if (childSlash !== -1) {
+      const segment = rest.slice(0, childSlash);
+
+      if (!packages.has(segment)) {
+        packages.add(segment);
+        suggestions.push({
+          kind: "package",
+          packagePath: base + segment,
+          label: `${segment}/`,
+          insertText: `${segment}/`,
+          detail: `Package scripts/${base}${segment}/`,
+        });
+      }
+
+      continue;
+    }
+
+    for (const entry of entries) {
+      suggestions.push({
+        kind: "module-entry",
+        moduleName: info.moduleName,
+        entry,
+        label: `${rest}/${entry}`,
+        insertText: `${rest}/${entry}`,
+        detail: info.scriptName,
+        documentation:
+          `Userscript: ${info.scriptName}` +
+          (info.shared === false
+            ? " — Editor reference; mark it Shared to make it runnable as a dependency."
+            : ""),
+      });
+    }
+  }
+
+  return suggestions;
 }

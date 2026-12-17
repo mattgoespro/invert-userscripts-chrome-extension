@@ -74,7 +74,7 @@ async function createScriptFromLaunchParams(
     return;
   }
 
-  const script = await dispatch(createUserscript()).unwrap();
+  const script = await dispatch(createUserscript({})).unwrap();
   const host = new URL(pattern.replace("*://", "https://")).hostname;
   await dispatch(
     updateUserscript({

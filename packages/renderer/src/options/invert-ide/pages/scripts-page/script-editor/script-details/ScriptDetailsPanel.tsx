@@ -3,18 +3,15 @@ import { IconButton } from "@/shared/components/icon-button/IconButton";
 import { useAppSelector } from "@/shared/store/hooks";
 import { getDraftOrSavedSource } from "@/shared/store/slices/editor-drafts";
 import { selectSharedUserscripts } from "@/shared/store/slices/userscripts";
-import {
-  getScriptModulePath,
-  sanitizeModuleName,
-  Userscript,
-} from "@shared/model";
+import { getScriptModulePath, Userscript } from "@shared/model";
+import { Switch } from "@/shared/components/switch/Switch";
 import { getSharedImportModuleNames } from "@shared/shared-module-imports";
 import { matchesUrlPattern } from "@shared/url-matching";
 import {
   ChevronRightIcon,
   SearchIcon,
+  CopyIcon,
   Trash2Icon,
-  WandSparklesIcon,
   XIcon,
 } from "lucide-react";
 import clsx from "clsx";
@@ -153,7 +150,6 @@ export function ScriptDetailsPanel({
   const testUrlId = useId();
   const drawerRef = useRef<HTMLElement>(null);
   const patternListRef = useRef<HTMLUListElement>(null);
-  const moduleInputRef = useRef<HTMLInputElement>(null);
   const previousPatternCount = useRef(patterns.length);
 
   // Temporary drawer: take focus on open and hand it back on close.
@@ -290,12 +286,9 @@ export function ScriptDetailsPanel({
     }
   };
 
-  const autoFillModuleName = () => {
-    const sanitized = sanitizeModuleName(script.name);
-    if (sanitized && moduleInputRef.current) {
-      moduleInputRef.current.value = sanitized;
-      actions.updateModuleName(sanitized);
-    }
+  const importSpecifier = `scripts/${getScriptModulePath(script)}/main`;
+  const copyImportSpecifier = () => {
+    void navigator.clipboard?.writeText(importSpecifier);
   };
 
   const runAt = script.runAt ?? "beforePageLoad";
@@ -583,36 +576,36 @@ export function ScriptDetailsPanel({
 
           <CollapsibleSection
             title="Share as a module"
-            summary={script.moduleName || "Off"}
-            description="Give this script a module name so other scripts can import it."
+            summary={script.shared ? "Shared" : "Off"}
+            description="Shared scripts are libraries: they run only where another script imports them. Rename or move the script in the Explorer to change its import path."
             open={openSections.has("share")}
             onToggle={() => toggleSection("share")}
           >
-            <div className="relative w-full">
-              <input
-                ref={moduleInputRef}
-                defaultValue={script.moduleName ?? ""}
-                placeholder="module-name"
-                aria-label="Module name"
-                onChange={(event) =>
-                  actions.updateModuleName(event.target.value)
-                }
-                className="h-8 w-full rounded-default border border-transparent bg-surface-input pr-9 pl-2.5 font-mono text-xs text-foreground outline-none placeholder:text-text-muted-faint focus:border-accent-border"
-              />
-              <IconButton
-                icon={WandSparklesIcon}
-                variant="ghost"
-                size="sm"
-                className="absolute top-1/2 right-1 -translate-y-1/2"
-                onClick={autoFillModuleName}
-                title="Auto-fill from script name"
+            <div className="flex items-center justify-between gap-sm">
+              <span className="text-xs text-foreground">Shared library</span>
+              <Switch
+                checked={script.shared}
+                onChange={(shared) => void actions.updateScript({ shared })}
+                aria-label="Shared library"
               />
             </div>
-            {script.moduleName && (
-              <p className="font-mono text-[11px] text-text-muted-strong">
-                import … from &quot;scripts/{script.moduleName}/main&quot;
-              </p>
-            )}
+            <div className="flex min-w-0 items-center gap-1 rounded-default bg-surface-input py-0.5 pr-0.5 pl-2.5">
+              <code
+                className="min-w-0 flex-1 truncate font-mono text-[11px] text-text-muted-strong"
+                title={importSpecifier}
+                data-testid="script-import-path"
+              >
+                {importSpecifier}
+              </code>
+              <IconButton
+                icon={CopyIcon}
+                variant="ghost"
+                size="sm"
+                onClick={copyImportSpecifier}
+                title="Copy import path"
+                aria-label="Copy import path"
+              />
+            </div>
           </CollapsibleSection>
 
           <CollapsibleSection
@@ -636,7 +629,7 @@ export function ScriptDetailsPanel({
                       {shared.name}
                     </span>
                     <span className="shrink-0 font-mono text-[11px] text-text-muted-strong">
-                      scripts/{shared.moduleName}/main
+                      scripts/{getScriptModulePath(shared)}/main
                     </span>
                   </div>
                 ))}

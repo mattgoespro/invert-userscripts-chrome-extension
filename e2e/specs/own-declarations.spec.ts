@@ -103,8 +103,7 @@ for (const backend of ["legacy", "transactional"] as const) {
     }) => {
       test.setTimeout(120_000);
       const owner = buildUserscript({
-        name: "Owner",
-        moduleName: "owner",
+        name: "owner",
         shared,
         enabled: false,
         typeDefinitions: declarations,
@@ -114,8 +113,7 @@ for (const backend of ["legacy", "transactional"] as const) {
         },
       });
       const other = buildUserscript({
-        name: "Same name, different type",
-        moduleName: "other",
+        name: "other",
         enabled: false,
         typeDefinitions: "export interface T { value: string }",
         code: {
@@ -127,8 +125,7 @@ for (const backend of ["legacy", "transactional"] as const) {
         },
       });
       const consumer = buildUserscript({
-        name: "Consumer",
-        moduleName: "consumer",
+        name: "consumer",
         enabled: false,
         typeDefinitions: "",
         code: {

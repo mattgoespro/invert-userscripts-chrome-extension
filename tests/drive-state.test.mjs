@@ -63,17 +63,17 @@ test("a valid remote alias swap is checked against the final document set", () =
       ...a,
       revision: "a2",
       parents: ["a1"],
-      script: { ...a.script, moduleName: "beta" },
+      script: { ...a.script, name: "beta" },
     },
     {
       ...b,
       revision: "b2",
       parents: ["b1"],
-      script: { ...b.script, moduleName: "alpha" },
+      script: { ...b.script, name: "alpha" },
     },
   ]);
-  assert.equal(state.documents.a.script.moduleName, "beta");
-  assert.equal(state.documents.b.script.moduleName, "alpha");
+  assert.equal(state.documents.a.script.name, "beta");
+  assert.equal(state.documents.b.script.name, "alpha");
   assert.deepEqual(state.syncConflicts, {});
 });
 

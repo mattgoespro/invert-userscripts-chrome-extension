@@ -1,6 +1,6 @@
 import { Userscripts } from "@shared/model";
 
-export const DefaultNewUserscriptName = "New Script";
+export const DefaultNewUserscriptName = "new-script";
 
 export type UserscriptsState = {
   scripts?: Userscripts;

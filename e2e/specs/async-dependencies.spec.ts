@@ -16,7 +16,6 @@ test("minified async nested dependencies finish before consumers and failed depe
     buildUserscript({
       id,
       name: id,
-      moduleName: shared ? id : "",
       shared,
       enabled: !shared,
       urlPatterns: ["https://ordered.invert.test/*"],

@@ -20,7 +20,6 @@ test("userScripts executes MAIN-world code under enforced CSP while page inline 
     name: "CSP test",
     enabled: true,
     shared: false,
-    moduleName: "",
     urlPatterns: ["https://csp.invert.test/*"],
     code: {
       source: { typescript: code, scss: "" },

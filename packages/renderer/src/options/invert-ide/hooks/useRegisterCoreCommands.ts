@@ -77,7 +77,7 @@ export function useRegisterCoreCommands({
         icon: PlusIcon,
         keywords: ["new", "create", "add"],
         action: async () => {
-          await dispatch(createUserscript());
+          await dispatch(createUserscript({}));
         },
       },
       {

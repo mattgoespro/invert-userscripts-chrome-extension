@@ -119,7 +119,7 @@ test.describe("Scripts — import / export", () => {
         choices.getByRole("radio", { name: "Rename" })
       ).toHaveAttribute("aria-checked", "true", { timeout: 10_000 });
       await expect(optionsPage.getByRole("dialog")).toContainText(
-        'Imported as "FixtureScript (1)"'
+        'Imported as "FixtureScript-2"'
       );
       await choices.getByRole("radio", { name: resolution }).click();
 
@@ -129,10 +129,9 @@ test.describe("Scripts — import / export", () => {
         .waitFor({ state: "hidden", timeout: 30_000 });
 
       if (resolution === "Rename") {
-        await expect(scripts.scriptListPanel).toContainText(
-          "FixtureScript (1)",
-          { timeout: 15_000 }
-        );
+        await expect(scripts.scriptListPanel).toContainText("FixtureScript-2", {
+          timeout: 15_000,
+        });
         await expect(
           scripts.scriptListPanel.getByText("FixtureScript", { exact: true })
         ).toHaveCount(1);
@@ -151,7 +150,7 @@ test.describe("Scripts — import / export", () => {
             },
           ]);
         await expect(scripts.scriptListPanel).not.toContainText(
-          "FixtureScript (1)"
+          "FixtureScript-2"
         );
       }
     });

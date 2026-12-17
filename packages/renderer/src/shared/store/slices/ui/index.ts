@@ -21,6 +21,38 @@ const uiSlice = createSlice({
     setScriptListCaptions: (state, action: PayloadAction<boolean>) => {
       state.scriptListCaptions = action.payload;
     },
+    setExplorerExpanded: (state, action: PayloadAction<string[]>) => {
+      state.explorerExpanded = [...new Set(action.payload)];
+    },
+    addExplorerEmptyPackage: (state, action: PayloadAction<string>) => {
+      if (!state.explorerEmptyPackages.includes(action.payload)) {
+        state.explorerEmptyPackages.push(action.payload);
+      }
+    },
+    setExplorerEmptyPackages: (state, action: PayloadAction<string[]>) => {
+      state.explorerEmptyPackages = [...new Set(action.payload)];
+    },
+    /**
+     * Follows packages that an Explorer move or rename gave new paths: each
+     * pair moves a package and everything inside it.
+     */
+    renameExplorerPackages: (
+      state,
+      action: PayloadAction<Array<{ from: string; to: string }>>
+    ) => {
+      const rename = (path: string) => {
+        for (const { from, to } of action.payload) {
+          if (path === from || path.startsWith(from + "/")) {
+            return to + path.slice(from.length);
+          }
+        }
+        return path;
+      };
+      state.explorerExpanded = [...new Set(state.explorerExpanded.map(rename))];
+      state.explorerEmptyPackages = [
+        ...new Set(state.explorerEmptyPackages.map(rename)),
+      ];
+    },
     setActiveSidebarTab: (state, action: PayloadAction<AppSidebarTab>) => {
       state.activeSidebarTab = action.payload;
     },
@@ -55,6 +87,11 @@ const uiSlice = createSlice({
         state.scriptListSort =
           stored.scriptListSort === "created" ? "created" : "name";
         state.scriptListCaptions = stored.scriptListCaptions ?? true;
+        state.explorerExpanded = Array.isArray(stored.explorerExpanded)
+          ? stored.explorerExpanded.filter(
+              (path): path is string => typeof path === "string"
+            )
+          : state.explorerExpanded;
         state.activeSidebarTab =
           stored.activeSidebarTab ?? state.activeSidebarTab;
         state.selectedScriptId =
@@ -81,6 +118,10 @@ const uiSlice = createSlice({
 export const {
   setScriptListSort,
   setScriptListCaptions,
+  setExplorerExpanded,
+  addExplorerEmptyPackage,
+  setExplorerEmptyPackages,
+  renameExplorerPackages,
   setActiveSidebarTab,
   setOutputDrawerCollapsed,
   setOutputDrawerActiveTab,
@@ -114,11 +155,16 @@ export const selectScriptListSort = (state: { ui: UiState }) =>
   state.ui.scriptListSort;
 export const selectScriptListCaptions = (state: { ui: UiState }) =>
   state.ui.scriptListCaptions;
+export const selectExplorerExpanded = (state: { ui: UiState }) =>
+  state.ui.explorerExpanded;
+export const selectExplorerEmptyPackages = (state: { ui: UiState }) =>
+  state.ui.explorerEmptyPackages;
 
 export function toPersistedGlobalState(ui: UiState): GlobalState {
   return {
     scriptListSort: ui.scriptListSort,
     scriptListCaptions: ui.scriptListCaptions,
+    explorerExpanded: [...ui.explorerExpanded],
     activeSidebarTab: ui.activeSidebarTab,
     selectedScriptId: ui.selectedScriptId,
     outputDrawerCollapsed: ui.outputDrawerCollapsed,

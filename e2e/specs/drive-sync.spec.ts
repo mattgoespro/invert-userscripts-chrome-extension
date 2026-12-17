@@ -226,8 +226,7 @@ test("automatic Drive upload, offline save and clean-install hydration preserve 
   await new OptionsPage(optionsPage).clickTab("settings");
   const source = buildUserscript({
     id: "drive-e2e",
-    moduleName: "drive-e2e",
-    name: "Drive persistent script",
+    name: "drive-e2e",
     enabled: false,
   });
   await optionsPage.evaluate(

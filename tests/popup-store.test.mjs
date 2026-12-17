@@ -1,3 +1,4 @@
+import * as model from "../packages/shared/src/model.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -93,6 +94,7 @@ describe("popup store publication wiring", () => {
           CompiledCodeStorage: compiledStorage,
         },
         "../../../services/userscript-publication": publication,
+        "@shared/model": model,
         "@shared/utils": { uuid: () => "unused" },
         "./messaging": {
           sendSetEnabledMessage: async () => ({
@@ -118,7 +120,9 @@ describe("popup store publication wiring", () => {
     assert.equal(loaded.name, script.name);
     assert.equal(loaded.enabled, true);
 
-    const toggled = await popupStore.dispatch(toggleUserscript(script.id)).unwrap();
+    const toggled = await popupStore
+      .dispatch(toggleUserscript(script.id))
+      .unwrap();
     assert.equal(toggled.script.enabled, false);
     assert.equal(
       popupStore.getState().userscripts.scripts[script.id].enabled,

@@ -1,5 +1,4 @@
 import type { Userscript, GlobalModule, EditorSettings } from "@shared/model";
-import { sanitizeModuleName } from "@shared/model";
 import { uuid } from "@shared/utils";
 
 export function buildUserscript(
@@ -14,7 +13,7 @@ export function buildUserscript(
     enabled: true,
     status: "saved",
     shared: true,
-    moduleName: sanitizeModuleName("Test Script"),
+    package: "",
     sharedScripts: [],
     globalModules: [],
     typeDefinitions: "",

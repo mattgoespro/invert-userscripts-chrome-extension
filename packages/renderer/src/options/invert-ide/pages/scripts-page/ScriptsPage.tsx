@@ -20,7 +20,7 @@ import clsx from "clsx";
 import { useCallback, useMemo, useState } from "react";
 import { Group, Panel } from "react-resizable-panels";
 import { ScriptEditor } from "./script-editor/ScriptEditor";
-import { ScriptList } from "@/shared/components/script-list/ScriptList";
+import { Explorer } from "./explorer/Explorer";
 import {
   createUserscript,
   importUserscripts,
@@ -102,18 +102,25 @@ export function ScriptsPage() {
       }
       return (
         script.name.toLowerCase().includes(needle) ||
+        (script.package ?? "").toLowerCase().includes(needle) ||
         (script.urlPatterns ?? []).some((pattern) =>
           pattern.toLowerCase().includes(needle)
         )
       );
     });
   }, [sortedScripts, query, filter, scriptsWithProblems]);
+  const filterActive = query.trim().length > 0 || filter !== "all";
+  const visibleScriptIds = useMemo(
+    () =>
+      filterActive ? new Set(visibleScripts.map((script) => script.id)) : null,
+    [filterActive, visibleScripts]
+  );
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
 
   const onCreateScript = async () => {
     try {
-      await dispatch(createUserscript()).unwrap();
+      await dispatch(createUserscript({})).unwrap();
     } catch (error) {
       toast({
         variant: "error",
@@ -244,7 +251,7 @@ export function ScriptsPage() {
                   type="search"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Filter by name or URL"
+                  placeholder="Filter by name, package or URL"
                   aria-label="Filter scripts"
                   className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-text-muted-faint"
                 />
@@ -280,8 +287,10 @@ export function ScriptsPage() {
             </div>
             <div className="relative min-h-0 flex-1">
               <div className="flex h-full flex-col">
-                <ScriptList
-                  scripts={visibleScripts}
+                <Explorer
+                  scripts={sortedScripts}
+                  visibleScriptIds={visibleScriptIds}
+                  sortBy={sortBy}
                   showCaptions={showCaptions}
                   onScriptSelected={onScriptSelected}
                   emptyMessage={

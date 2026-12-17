@@ -12,7 +12,7 @@ export {
 } from "./module-specifier-helpers";
 
 /**
- * Completion for `"scripts/<module>/<main|types>"` import specifiers.
+ * Completion for `"scripts/<package>/<module>/<main|types>"` import specifiers.
  *
  * This is the single piece of import intellisense the TypeScript worker cannot
  * provide natively: Monaco's worker host implements neither `readDirectory`
@@ -45,10 +45,12 @@ export function registerModuleSpecifierCompletion(
         return { suggestions: [] };
       }
 
-      const word = model.getWordUntilPosition(position);
+      // Replace only the segment after the last "/" of the typed path.
+      const segmentLength =
+        typedPath.length - (typedPath.lastIndexOf("/") + 1);
       const replaceRange = new monaco.Range(
         position.lineNumber,
-        word.startColumn,
+        position.column - segmentLength,
         position.lineNumber,
         position.column
       );
@@ -69,6 +71,15 @@ export function registerModuleSpecifierCompletion(
           detail: suggestion.detail,
           ...(suggestion.kind === "module-entry"
             ? { documentation: suggestion.documentation }
+            : {}),
+          ...(suggestion.kind === "package"
+            ? {
+                kind: monaco.languages.CompletionItemKind.Folder,
+                command: {
+                  id: "editor.action.triggerSuggest",
+                  title: "Suggest",
+                },
+              }
             : {}),
         })),
       };

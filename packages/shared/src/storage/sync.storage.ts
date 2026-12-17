@@ -510,6 +510,58 @@ export class ChromeSyncStorage extends LegacyChromeSyncStorage {
       ? { ...document.script, storageRevision: document.revision }
       : script;
   }
+  /**
+   * Commits several script writes, deletions and artifacts as one
+   * all-or-nothing repository mutation. Returns the new revision per written
+   * script (null for a deletion), or false when the transactional repository
+   * isn't active. Throws on a revision conflict or rejection.
+   */
+  static async tryCommitScripts(
+    writes: Array<{
+      id: string;
+      expectedRevision: string | null;
+      script?: Userscript;
+      artifact?: CompiledCodeEntry;
+      deleted?: boolean;
+    }>
+  ): Promise<Record<string, Userscript | null> | false> {
+    if (!(await transactionalEnabled())) {
+      return false;
+    }
+    const outcome = await commitRepository({
+      requestId: crypto.randomUUID(),
+      writes: writes.map((write) =>
+        write.deleted
+          ? {
+              id: write.id,
+              expectedRevision: write.expectedRevision,
+              deleted: true,
+            }
+          : {
+              id: write.id,
+              expectedRevision: write.expectedRevision,
+              script: write.script,
+              artifact: write.artifact,
+            }
+      ),
+    });
+    if (outcome.status !== "committed") {
+      throw new Error("Document commit was rejected.");
+    }
+    const result: Record<string, Userscript | null> = {};
+    for (const write of writes) {
+      if (write.deleted) {
+        result[write.id] = null;
+      }
+    }
+    for (const document of outcome.documents) {
+      result[document.script.id] = {
+        ...document.script,
+        storageRevision: document.revision,
+      };
+    }
+    return result;
+  }
   static async saveScript(script: Userscript): Promise<void> {
     if (!(await this.tryPublishScript(script))) {
       await writeLegacy({ kind: "saveScript", script });

@@ -33,9 +33,32 @@ const common = defineConfig(
   tseslint.configs.recommended
 );
 
+/** The IDE shows its own dialogs; browser alerts block the page and look foreign. */
+const noBrowserDialogs = {
+  files: ["packages/renderer/src/**/*.ts", "packages/renderer/src/**/*.tsx"],
+  rules: {
+    "no-restricted-globals": [
+      "error",
+      ...["alert", "confirm", "prompt"].map((name) => ({
+        name,
+        message: "Use the in-app dialogs (useConfirm, toasts) instead.",
+      })),
+    ],
+    "no-restricted-properties": [
+      "error",
+      ...["alert", "confirm", "prompt"].map((property) => ({
+        object: "window",
+        property,
+        message: "Use the in-app dialogs (useConfirm, toasts) instead.",
+      })),
+    ],
+  },
+};
+
 const config = defineConfig(
   ...common,
-  configureTsEslintConfig(import.meta.dirname, ["**/*.ts"])
+  configureTsEslintConfig(import.meta.dirname, ["**/*.ts"]),
+  noBrowserDialogs
 );
 
 export const base = {

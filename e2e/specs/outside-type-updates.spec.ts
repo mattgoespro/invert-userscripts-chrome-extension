@@ -19,8 +19,7 @@ test("importer diagnostics follow a shared script's types saved elsewhere", asyn
   const library = (parameter: string, argument: string) =>
     buildUserscript({
       id: "outside-types-library",
-      name: "Outside types library",
-      moduleName: "outside-types-library",
+      name: "outside-types-library",
       shared: true,
       enabled: false,
       typeDefinitions: `export type Callback = (value: ${parameter}) => void;`,
@@ -34,7 +33,6 @@ test("importer diagnostics follow a shared script's types saved elsewhere", asyn
     });
   const consumer = buildUserscript({
     name: "Outside types consumer",
-    moduleName: "",
     shared: false,
     code: {
       source: {
@@ -88,8 +86,7 @@ test("importer diagnostics follow a shared script's types committed by another w
   const library = (parameter: string, argument: string) =>
     buildUserscript({
       id: "committed-types-library",
-      name: "Committed types library",
-      moduleName: "committed-types-library",
+      name: "committed-types-library",
       shared: true,
       enabled: false,
       typeDefinitions: `export type Callback = (value: ${parameter}) => void;`,
@@ -104,7 +101,6 @@ test("importer diagnostics follow a shared script's types committed by another w
   const consumer = buildUserscript({
     id: "committed-types-consumer",
     name: "Committed types consumer",
-    moduleName: "",
     shared: false,
     code: {
       source: {

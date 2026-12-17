@@ -90,16 +90,14 @@ test.describe("Scripts — draft sync", () => {
     seedStorage,
   }) => {
     const first = buildUserscript({
-      name: "FirstScript",
-      moduleName: "first-script",
+      name: "first-script",
       code: {
         source: { typescript: "export const first = 1;", scss: "" },
         compiled: { javascript: "", css: "" },
       },
     });
     const second = buildUserscript({
-      name: "SecondScript",
-      moduleName: "second-script",
+      name: "second-script",
       code: {
         source: { typescript: "export const second = 2;", scss: "" },
         compiled: { javascript: "", css: "" },
@@ -121,12 +119,12 @@ test.describe("Scripts — draft sync", () => {
     const scripts = new ScriptsPage(optionsPage);
 
     await options.waitForReady();
-    await scripts.selectScript("FirstScript", "first = 1");
+    await scripts.selectScript("first-script", "first = 1");
 
     await scripts.replaceTypescriptCode("export const switched = 7;");
 
-    await scripts.selectScript("SecondScript", "second = 2");
-    await scripts.selectScript("FirstScript", "switched = 7");
+    await scripts.selectScript("second-script", "second = 2");
+    await scripts.selectScript("first-script", "switched = 7");
 
     await waitForTypescriptEditorText(optionsPage, "switched = 7");
   });

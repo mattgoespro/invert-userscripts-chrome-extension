@@ -28,6 +28,16 @@ const urlPatterns = {
   description:
     'Match patterns for the pages the script runs on, such as "*://*.example.com/*".',
 };
+const name = {
+  type: "string",
+  description:
+    'The script\'s name in the Explorer, also the last part of its import path. Letters, digits, ".", "_" and "-", starting with a letter or digit.',
+};
+const packagePath = {
+  type: "string",
+  description:
+    'The Explorer package holding the script, as a "/"-separated path such as "work/github" ("" for the top level). Other scripts import it as "scripts/<package>/<name>/main".',
+};
 const runAt = {
   type: "string",
   enum: ["beforePageLoad", "afterPageLoad"],
@@ -36,7 +46,7 @@ const runAt = {
 export const BRIDGE_TOOLS: Record<AgentBridgeToolName, BridgeToolDefinition> = {
   list_scripts: {
     description:
-      "List the userscripts in Invert IDE with their id, name, URL patterns, enabled state and revision.",
+      "List the userscripts in Invert IDE with their id, name, package, import path, URL patterns, enabled state and revision.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -55,11 +65,12 @@ export const BRIDGE_TOOLS: Record<AgentBridgeToolName, BridgeToolDefinition> = {
   },
   create_script: {
     description:
-      "Create a userscript. Its TypeScript and SCSS are compiled first; a compile error creates nothing and is returned. New scripts are disabled unless enabled is true.",
+      "Create a userscript. Its TypeScript and SCSS are compiled first; a compile error creates nothing and is returned. New scripts are disabled unless enabled is true. The package and name must not be used by another script.",
     inputSchema: {
       type: "object",
       properties: {
-        name: { type: "string" },
+        name,
+        package: packagePath,
         urlPatterns,
         typescript: { type: "string" },
         scss: { type: "string" },
@@ -73,7 +84,7 @@ export const BRIDGE_TOOLS: Record<AgentBridgeToolName, BridgeToolDefinition> = {
   },
   update_script: {
     description:
-      "Change a userscript's source or settings. expectedRevision must be the revision from get_script or list_scripts; a newer saved version, or unsaved edits in the IDE, refuse the update. Source changes are compiled and saved together, then applied to matching open tabs.",
+      "Change a userscript's source or settings. expectedRevision must be the revision from get_script or list_scripts; a newer saved version, or unsaved edits in the IDE, refuse the update. Source changes are compiled and saved together, then applied to matching open tabs. Changing name or package moves the script in the Explorer: every script that imports it has its import path rewritten and saved, and the move is refused while any of them has unsaved edits in the IDE.",
     inputSchema: {
       type: "object",
       properties: {
@@ -85,7 +96,8 @@ export const BRIDGE_TOOLS: Record<AgentBridgeToolName, BridgeToolDefinition> = {
         typescript: { type: "string" },
         scss: { type: "string" },
         typeDefinitions: { type: "string" },
-        name: { type: "string" },
+        name,
+        package: packagePath,
         urlPatterns,
         runAt,
         enabled: { type: "boolean" },

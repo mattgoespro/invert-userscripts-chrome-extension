@@ -21,10 +21,61 @@ export class ScriptsPage {
   constructor(readonly page: Page) {}
 
   private scriptRow(name: string) {
-    return this.scriptListPanel
-      .locator("div.group")
-      .filter({ has: this.page.getByText(name, { exact: true }) })
-      .first();
+    return this.explorer.locator(
+      `[data-testid^='explorer-script-'][data-item-name="${name}"]`
+    );
+  }
+
+  /** The Explorer tree inside the Scripts sidebar. */
+  get explorer() {
+    return this.page.getByTestId("explorer");
+  }
+
+  /** An Explorer row: a script, or a package with `kind: "package"`. */
+  explorerRow(name: string, kind: "script" | "package" = "script") {
+    return this.explorer.locator(
+      `[data-testid^='explorer-${kind}-'][data-item-name="${name}"]`
+    );
+  }
+
+  /** Expands or collapses an Explorer package row. */
+  async setPackageExpanded(name: string, expanded: boolean) {
+    const row = this.explorerRow(name, "package");
+    if ((await row.getAttribute("aria-expanded")) !== String(expanded)) {
+      await row.click();
+    }
+    await expect(row).toHaveAttribute("aria-expanded", String(expanded));
+  }
+
+  /** The script open in the editor, as an Explorer row. */
+  private get activeRow() {
+    return this.explorer
+      .locator("[data-testid^='explorer-script-']")
+      .filter({ has: this.page.locator(".border-l-accent") });
+  }
+
+  /** Opens an Explorer row's context menu and picks `item`. */
+  async explorerMenu(row: ReturnType<Page["locator"]>, item: string) {
+    await row.click({ button: "right" });
+    await this.page
+      .getByTestId("context-menu")
+      .getByRole("menuitem", { name: item })
+      .click();
+  }
+
+  /** Renames an Explorer row in place and waits for the new name. */
+  async renameExplorerRow(
+    row: ReturnType<Page["locator"]>,
+    name: string,
+    kind: "script" | "package" = "script"
+  ) {
+    await this.explorerMenu(row, "Rename");
+    const input = this.explorer.getByTestId("explorer-rename-input");
+    await input.fill(name);
+    await input.press("Enter");
+    await expect(this.explorerRow(name, kind)).toBeVisible({
+      timeout: 15_000,
+    });
   }
 
   // ─── Script List ──────────────────────────────────────────────────────────
@@ -55,8 +106,10 @@ export class ScriptsPage {
    *   to reflect the selected script before returning.
    */
   async selectScript(name: string, expectedEditorSnippet?: string) {
-    await this.scriptListPanel.getByText(name, { exact: true }).click();
-    await expect(this.scriptNameInput).toHaveValue(name, { timeout: 15_000 });
+    await this.scriptRow(name).first().click();
+    await expect(this.scriptTitle).toHaveAttribute("data-script-name", name, {
+      timeout: 15_000,
+    });
     await expect(
       this.scriptListPanel
         .locator(".border-l-accent")
@@ -74,12 +127,11 @@ export class ScriptsPage {
 
   /** Get all script names currently shown in the list. */
   async getScriptNames(): Promise<string[]> {
-    // Script name spans have overflow-hidden (unique to ScriptListItem name spans,
-    // excludes the '//' decoration span in the header)
-    const spans = this.scriptListPanel.locator(
-      "span[class*='overflow-hidden']"
-    );
-    return spans.allTextContents();
+    return this.explorer
+      .locator("[data-testid^='explorer-script-']")
+      .evaluateAll((rows) =>
+        rows.map((row) => row.getAttribute("data-item-name") ?? "")
+      );
   }
 
   /** Toggle the enabled/disabled switch for a script by name. */
@@ -121,18 +173,17 @@ export class ScriptsPage {
 
   // ─── Script Metadata ──────────────────────────────────────────────────────
 
-  /** The name input in the editor toolbar. */
-  get scriptNameInput() {
-    return this.page.getByPlaceholder("Script name...");
+  /** The editor header showing the open script's package and name. */
+  get scriptTitle() {
+    return this.page.getByTestId("script-title");
   }
 
-  /** Change the script name. Uses `fill` to replace the value entirely. */
+  /** Renames the open script in the Explorer and waits for the editor. */
   async setScriptName(name: string) {
-    await this.scriptNameInput.fill(name);
-    await this.scriptNameInput.press("Tab");
-    // Wait for the updateUserscript thunk to complete: the sidebar reflects the new
-    // name only after durable publication is accepted into Redux state.
-    await expect(this.scriptListPanel).toContainText(name, { timeout: 15_000 });
+    await this.renameExplorerRow(this.activeRow, name);
+    await expect(this.scriptTitle).toHaveAttribute("data-script-name", name, {
+      timeout: 15_000,
+    });
   }
 
   /** Open Script details and return its "Where it runs" pattern list. */
@@ -191,22 +242,14 @@ export class ScriptsPage {
     await this.page.getByTitle("Close details panel").click();
   }
 
-  /** Set the module name for sharing (opens options panel, fills field, closes). */
-  async setModuleName(moduleName: string) {
-    await this.openDetailsSection("Share as a module");
-    const input = this.page.getByPlaceholder("module-name");
-    await input.fill(moduleName);
-    await input.press("Tab");
-  }
-
-  /**
-   * Delete the currently-selected script.
-   * Accepts the confirm() dialog automatically.
-   */
+  /** Delete the currently-selected script, confirming the in-app prompt. */
   async deleteCurrentScript() {
-    this.page.on("dialog", (dialog) => dialog.accept());
     await this.openOptionsPanel();
     await this.page.getByRole("button", { name: /Delete script/i }).click();
+    await this.page
+      .getByTestId("confirm-dialog")
+      .getByRole("button", { name: "Delete", exact: true })
+      .click();
   }
 
   // ─── Code Editors ────────────────────────────────────────────────────────

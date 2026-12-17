@@ -68,9 +68,9 @@ const loggerTypes = [
   "declare function createLogger(name: string, options?: LoggerOptions): void;",
 ].join("\n");
 
-const loggerSource = [
-  'createLogger("Logger | Utility", { quoteStrings: true });',
-].join("\n");
+const loggerSource = ['createLogger("logger", { quoteStrings: true });'].join(
+  "\n"
+);
 
 const loggerImportedTypesSource = [
   'import type { PrettyStringifyOptions } from "scripts/pretty-stringify/types";',
@@ -86,8 +86,7 @@ const loggerUnresolvedTypeSource = [
 
 function buildPrettyStringify(typeDefinitions = prettyStringifyTypes) {
   return buildUserscript({
-    name: "Pretty Stringify | Utility",
-    moduleName: "pretty-stringify",
+    name: "pretty-stringify",
     shared: true,
     typeDefinitions,
     code: {
@@ -102,8 +101,7 @@ function buildLogger(options?: {
   typescript?: string;
 }) {
   return buildUserscript({
-    name: "Logger | Utility",
-    moduleName: "logger",
+    name: "logger",
     shared: true,
     typeDefinitions: options?.typeDefinitions ?? loggerTypes,
     code: {
@@ -164,8 +162,9 @@ test.describe("Scripts — type declaration resolution", () => {
 
     await options.waitForReady();
     await options.waitForEditorReady();
-    await expect(scripts.scriptNameInput).toHaveValue(
-      "Pretty Stringify | Utility",
+    await expect(scripts.scriptTitle).toHaveAttribute(
+      "data-script-name",
+      "pretty-stringify",
       { timeout: 15_000 }
     );
     await waitForTypescriptEditorText(optionsPage, "PrettyStringifyOptions");
@@ -200,15 +199,16 @@ test.describe("Scripts — type declaration resolution", () => {
 
     await options.waitForReady();
     await options.waitForEditorReady();
-    await expect(scripts.scriptNameInput).toHaveValue("Logger | Utility", {
-      timeout: 15_000,
-    });
+    await expect(scripts.scriptTitle).toHaveAttribute(
+      "data-script-name",
+      "logger",
+      {
+        timeout: 15_000,
+      }
+    );
     await waitForTypescriptEditorText(optionsPage, "export function log");
 
-    await scripts.selectScript(
-      "Pretty Stringify | Utility",
-      "PrettyStringifyOptions"
-    );
+    await scripts.selectScript("pretty-stringify", "PrettyStringifyOptions");
     await expectNoEditorProblems(optionsPage);
   });
 
@@ -232,8 +232,9 @@ test.describe("Scripts — type declaration resolution", () => {
 
     await options.waitForReady();
     await options.waitForEditorReady();
-    await expect(scripts.scriptNameInput).toHaveValue(
-      "Pretty Stringify | Utility",
+    await expect(scripts.scriptTitle).toHaveAttribute(
+      "data-script-name",
+      "pretty-stringify",
       { timeout: 15_000 }
     );
     await waitForTypescriptEditorText(optionsPage, "PrettyStringifyOptions");
@@ -261,9 +262,13 @@ test.describe("Scripts — type declaration resolution", () => {
 
     await options.waitForReady();
     await options.waitForEditorReady();
-    await expect(scripts.scriptNameInput).toHaveValue("Logger | Utility", {
-      timeout: 15_000,
-    });
+    await expect(scripts.scriptTitle).toHaveAttribute(
+      "data-script-name",
+      "logger",
+      {
+        timeout: 15_000,
+      }
+    );
     await waitForTypescriptEditorText(optionsPage, "createLogger");
     await expectCannotFindName(optionsPage, "PrettyStringifyOptions");
   });
@@ -292,9 +297,13 @@ test.describe("Scripts — type declaration resolution", () => {
 
     await options.waitForReady();
     await options.waitForEditorReady();
-    await expect(scripts.scriptNameInput).toHaveValue("Logger | Utility", {
-      timeout: 15_000,
-    });
+    await expect(scripts.scriptTitle).toHaveAttribute(
+      "data-script-name",
+      "logger",
+      {
+        timeout: 15_000,
+      }
+    );
     await waitForTypescriptEditorText(optionsPage, "PrettyStringifyOptions");
     await waitForTypescriptEditorText(optionsPage, "pretty-stringify");
     await expectNoEditorProblems(optionsPage);
@@ -477,13 +486,17 @@ test.describe("Scripts — type declaration resolution", () => {
 
     await options.waitForReady();
     await options.waitForEditorReady();
-    await expect(scripts.scriptNameInput).toHaveValue("Logger | Utility", {
-      timeout: 15_000,
-    });
+    await expect(scripts.scriptTitle).toHaveAttribute(
+      "data-script-name",
+      "logger",
+      {
+        timeout: 15_000,
+      }
+    );
     await waitForTypescriptEditorText(optionsPage, "PrettyStringifyOptions");
     await expectCannotFindName(optionsPage, "PrettyStringifyOptions");
 
-    await scripts.selectScript("Pretty Stringify | Utility", "prettyStringify");
+    await scripts.selectScript("pretty-stringify", "prettyStringify");
 
     const typesEditor = optionsPage
       .locator("[data-testid='typescript-definitions'] .monaco-editor")
@@ -501,7 +514,7 @@ test.describe("Scripts — type declaration resolution", () => {
     ).toBeVisible();
     await expectNoEditorProblems(optionsPage);
 
-    await scripts.selectScript("Logger | Utility", "PrettyStringifyOptions");
+    await scripts.selectScript("logger", "PrettyStringifyOptions");
 
     await expect
       .poll(

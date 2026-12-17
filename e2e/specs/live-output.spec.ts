@@ -8,16 +8,14 @@ test("live CSS retains unsaved source across metadata updates and script selecti
   seedStorage,
 }) => {
   const script = buildUserscript({
-    name: "LiveCss",
-    moduleName: "live-css",
+    name: "live-css",
     code: {
       source: { typescript: "export {};", scss: ".probe { color: green; }" },
       compiled: { javascript: "", css: "" },
     },
   });
   const other = buildUserscript({
-    name: "OtherCss",
-    moduleName: "other-css",
+    name: "other-css",
     code: {
       source: { typescript: "export {};", scss: ".other { color: blue; }" },
       compiled: { javascript: "", css: "" },
@@ -32,7 +30,7 @@ test("live CSS retains unsaved source across metadata updates and script selecti
   const options = new OptionsPage(optionsPage),
     scripts = new ScriptsPage(optionsPage);
   await options.waitForReady();
-  await scripts.selectScript("LiveCss");
+  await scripts.selectScript("live-css");
   const expand = optionsPage.getByTitle("Expand drawer");
   if (await expand.isVisible()) {
     await expand.click();
@@ -47,7 +45,7 @@ test("live CSS retains unsaved source across metadata updates and script selecti
   // Let storage refresh and the preview debounce settle after the rename.
   await optionsPage.waitForTimeout(800);
   await expect.poll(() => scripts.getCompiledOutput()).toContain("red");
-  await scripts.selectScript("OtherCss");
+  await scripts.selectScript("other-css");
   await expect.poll(() => scripts.getCompiledOutput()).toContain("blue");
   await scripts.selectScript("RenamedLiveCss");
   await expect.poll(() => scripts.getCompiledOutput()).toContain("red");

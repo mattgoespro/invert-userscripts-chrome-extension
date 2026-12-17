@@ -13,10 +13,9 @@ test("activated storage saves through the IDE and preserves a dirty session acro
 }) => {
   await clearStorage(optionsPage);
   const script = buildUserscript({
-    name: "Two windows",
+    name: "windows",
     shared: false,
     enabled: false,
-    moduleName: "windows",
     code: {
       source: { typescript: "const original = 1;", scss: "" },
       compiled: { javascript: "", css: "" },
@@ -88,8 +87,7 @@ test("renaming an alias preserves the actual Monaco undo stack", async ({
 }) => {
   await clearStorage(optionsPage);
   const script = buildUserscript({
-    name: "Undo rename",
-    moduleName: "before",
+    name: "before",
     shared: true,
     enabled: false,
     code: {
@@ -110,8 +108,7 @@ test("renaming an alias preserves the actual Monaco undo stack", async ({
   await optionsPage.keyboard.press("Control+a");
   await optionsPage.keyboard.insertText("const changed = 2;");
   await waitForTypescriptEditorText(optionsPage, "changed = 2");
-  await scripts.setModuleName("after");
-  await scripts.closeOptionsPanel();
+  await scripts.setScriptName("after");
   await expect
     .poll(async () => {
       const snapshot = await optionsPage.evaluate(() =>
@@ -120,7 +117,7 @@ test("renaming an alias preserves the actual Monaco undo stack", async ({
       return snapshot.documents.find(
         (document: { script: { id: string } }) =>
           document.script.id === script.id
-      )?.script.moduleName;
+      )?.script.name;
     })
     .toBe("after");
   await typescriptEditor(optionsPage).click();

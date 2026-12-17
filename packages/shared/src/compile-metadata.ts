@@ -43,7 +43,8 @@ export function getCompiledOutputBuildOptions(
 export type UserscriptCompileSnapshot = {
   id: string;
   shared?: boolean;
-  moduleName?: string;
+  name?: string;
+  package?: string;
   code: { source: { typescript: string; scss: string } };
 };
 

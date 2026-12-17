@@ -5,10 +5,8 @@ import type { Userscript } from "@shared/model";
 import {
   findDuplicateModulePathScript,
   getScriptModulePath,
-  sanitizeModuleName,
 } from "@shared/model";
 import { insertCdnImports } from "@shared/modules/cdn";
-import { getSharedImportModuleNames } from "@shared/shared-module-imports";
 import { ChromeSyncStorage, CompiledCodeStorage } from "@shared/storage";
 import { normalizeUserscript } from "@shared/userscript-hydrate";
 import { uuid } from "@shared/utils";
@@ -17,6 +15,7 @@ import { refreshScriptsFromStorage } from "../editor-drafts/thunks.storage-sync"
 import { compileAllOutputsOrThrow } from "./compile-helpers";
 import { sendApplyScriptsMessage } from "./messaging";
 import {
+  getEffectiveTransferSharedImports,
   planUserscriptsImport,
   type ImportConflictResolutions,
   type UserscriptsTransferFile,
@@ -79,7 +78,11 @@ export const importUserscripts = createAsyncThunk<
         const replaced = replaceScriptId
           ? existingById.get(replaceScriptId)
           : undefined;
-        const moduleName = entry.moduleName.trim();
+        const importedPath = getScriptModulePath({
+          id: "",
+          name: entry.name,
+          package: entry.package,
+        });
         // Older files select CDN modules by id; imports select them now. A
         // module still without an import name is left to the migration.
         const selected = entry.globalModuleImports.flatMap((moduleId) =>
@@ -92,8 +95,17 @@ export const importUserscripts = createAsyncThunk<
           name: entry.name,
           enabled: entry.enabled,
           status: "saved",
-          shared: moduleName.length > 0,
-          moduleName,
+          // A script another imported entry imports must be a library.
+          shared:
+            entry.shared ||
+            plan.entries.some(
+              (other) =>
+                other.entry !== entry &&
+                getEffectiveTransferSharedImports(other.entry).includes(
+                  importedPath
+                )
+            ),
+          package: entry.package,
           sharedScripts: [],
           globalModules: selected
             .filter((module) => !module.packageName)
@@ -141,15 +153,7 @@ export const importUserscripts = createAsyncThunk<
     );
 
     for (const [index, { entry }] of plan.entries.entries()) {
-      const sharedImports = getSharedImportModuleNames(
-        entry.sources.typescript
-      );
-      const resolvedImports =
-        sharedImports.length > 0
-          ? sharedImports
-          : entry.sharedImports.map((moduleName) =>
-              sanitizeModuleName(moduleName.trim())
-            );
+      const resolvedImports = getEffectiveTransferSharedImports(entry);
 
       importedScripts[index].sharedScripts = resolvedImports.map(
         (modulePath) => {

@@ -1,7 +1,7 @@
 /**
  * Lightweight shared-module import discovery for the main thread.
  *
- * Parses `scripts/<module>/main` runtime import specifiers without pulling the
+ * Parses `scripts/<package>/<module>/main` runtime import specifiers without pulling the
  * TypeScript compiler into the options bundle. The build worker uses the full
  * AST-based collector in `compiled-output.ts` during compilation.
  */
@@ -12,13 +12,13 @@
  * `import type from "x"` and `import type, { y } from "x"` bind a value named `type`.
  */
 const SCRIPTS_MAIN_SPECIFIER =
-  /(?:^|;)\s*(?:import\b(?!\s*type\b(?!\s*(?:from\s*["']|,)))\s*(?:[^\s,{}*"';]+\s*,?\s*)?(?:\*\s*as\s+[^\s,{}*"';]+\s*|\{[^{}]*\}\s*)?|export\s*(?:\*\s*(?:as\s+[^\s,{}*"';]+\s*)?|\{[^{}]*\}\s*))from\s*["']scripts\/([^/"']+)\/main["']/gm;
+  /(?:^|;)\s*(?:import\b(?!\s*type\b(?!\s*(?:from\s*["']|,)))\s*(?:[^\s,{}*"';]+\s*,?\s*)?(?:\*\s*as\s+[^\s,{}*"';]+\s*|\{[^{}]*\}\s*)?|export\s*(?:\*\s*(?:as\s+[^\s,{}*"';]+\s*)?|\{[^{}]*\}\s*))from\s*["']scripts\/((?:[^/"'\s]+\/)*[^/"'\s]+)\/main["']/gm;
 
 const SIDE_EFFECT_MAIN_SPECIFIER =
-  /^\s*import\s*["']scripts\/([^/"']+)\/main["']\s*;?/gm;
+  /^\s*import\s*["']scripts\/((?:[^/"'\s]+\/)*[^/"'\s]+)\/main["']\s*;?/gm;
 
 const DYNAMIC_MAIN_SPECIFIER =
-  /import\s*\(\s*["']scripts\/([^/"']+)\/main["']\s*\)/g;
+  /import\s*\(\s*["']scripts\/((?:[^/"'\s]+\/)*[^/"'\s]+)\/main["']\s*\)/g;
 
 /** Tokens after which a `/` starts a regular expression rather than a division. */
 const REGEX_PRECEDING_TOKEN = /[(,=:[!&|?{};+\-*%<>~^}]/;
@@ -161,4 +161,119 @@ export function getSharedImportModuleNames(sourceCode: string): string[] {
   ]);
 
   return [...names];
+}
+
+/** A `scripts/<path>/<entry>` import specifier found in source. */
+export interface ScriptSpecifierLocation {
+  /** Index of the first character inside the quotes. */
+  start: number;
+  /** Index just past the last character inside the quotes. */
+  end: number;
+  modulePath: string;
+  entry: "main" | "types";
+}
+
+const SCRIPT_SPECIFIER_TEXT = /^scripts\/((?:[^/\s]+\/)*[^/\s]+)\/(main|types)$/;
+
+/** Words or punctuation after which a string literal is a module specifier. */
+const SPECIFIER_PRECEDING = /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\(|\bmodule)\s*$/;
+
+/**
+ * Finds every `scripts/<path>/main|types` module specifier in import, export,
+ * dynamic `import()` and `declare module` positions. Comments, other strings,
+ * template literals and regular expressions are skipped.
+ */
+export function findScriptSpecifiers(
+  source: string
+): ScriptSpecifierLocation[] {
+  const locations: ScriptSpecifierLocation[] = [];
+  let code = "";
+  let index = 0;
+  let previousToken = "";
+
+  while (index < source.length) {
+    const char = source[index];
+    const next = source[index + 1];
+
+    if (char === "/" && next === "/") {
+      const end = source.indexOf("\n", index);
+      index = end === -1 ? source.length : end;
+      continue;
+    }
+
+    if (char === "/" && next === "*") {
+      const end = source.indexOf("*/", index + 2);
+      index = end === -1 ? source.length : end + 2;
+      code += " ";
+      continue;
+    }
+
+    let end = -1;
+
+    if (char === '"' || char === "'") {
+      end = skipQuoted(source, index);
+      const content = source.slice(index + 1, Math.max(index + 1, end - 1));
+      const match = SCRIPT_SPECIFIER_TEXT.exec(content);
+
+      if (
+        match &&
+        source[end - 1] === char &&
+        SPECIFIER_PRECEDING.test(code.slice(-48))
+      ) {
+        locations.push({
+          start: index + 1,
+          end: end - 1,
+          modulePath: match[1],
+          entry: match[2] as "main" | "types",
+        });
+      }
+    } else if (char === "`") {
+      end = skipQuoted(source, index);
+    } else if (char === "/" && startsRegex(code, previousToken)) {
+      end = skipRegex(source, index);
+    }
+
+    if (end !== -1) {
+      code += source.slice(index, end);
+      previousToken = source[end - 1];
+      index = end;
+      continue;
+    }
+
+    code += char;
+    if (!/\s/.test(char)) {
+      previousToken = char;
+    }
+    index++;
+  }
+
+  return locations;
+}
+
+/**
+ * Rewrites `scripts/<path>/<entry>` specifiers whose module path `rename`
+ * maps to a new path. Returns the source unchanged when nothing matches.
+ */
+export function rewriteScriptSpecifiers(
+  source: string,
+  rename: (modulePath: string) => string | undefined
+): string {
+  const locations = findScriptSpecifiers(source);
+  let output = source;
+
+  for (let index = locations.length - 1; index >= 0; index--) {
+    const location = locations[index];
+    const nextPath = rename(location.modulePath);
+
+    if (nextPath === undefined || nextPath === location.modulePath) {
+      continue;
+    }
+
+    output =
+      output.slice(0, location.start) +
+      `scripts/${nextPath}/${location.entry}` +
+      output.slice(location.end);
+  }
+
+  return output;
 }

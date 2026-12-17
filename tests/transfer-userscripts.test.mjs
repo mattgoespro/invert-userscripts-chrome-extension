@@ -7,10 +7,10 @@ import {
   validateUserscriptsTransferFile,
 } from "../packages/renderer/src/shared/store/slices/userscripts/transfer.userscripts.ts";
 
-const existingScript = (name, moduleName = "", extra = {}) => ({
-  id: `id-${name}-${moduleName}`,
+const existingScript = (name, pkg = "", extra = {}) => ({
+  id: `id-${pkg}/${name}`,
   name,
-  moduleName,
+  package: pkg,
   createdAt: 0,
   sharedScripts: [],
   ...extra,
@@ -62,8 +62,7 @@ test("planUserscriptsImport rejects unknown shared imports", () => {
   const result = planFor({
     userscripts: [
       {
-        name: "Consumer",
-        moduleName: "consumer",
+        name: "consumer",
         sources: {
           typescript: 'import { helper } from "scripts/missing/main";',
         },
@@ -78,13 +77,11 @@ test("validateUserscriptsTransferFile rejects duplicate shared module names", ()
   const result = validateUserscriptsTransferFile({
     userscripts: [
       {
-        name: "Shared A",
-        moduleName: "shared-util",
+        name: "shared-util",
         sources: { typescript: "export const a = 1;" },
       },
       {
-        name: "Shared B",
-        moduleName: "shared-util",
+        name: "shared-util",
         sources: { typescript: "export const b = 2;" },
       },
     ],
@@ -92,7 +89,7 @@ test("validateUserscriptsTransferFile rejects duplicate shared module names", ()
 
   assert.match(
     result.errors.join("\n"),
-    /shared module name "shared-util" appears more than once/i
+    /module path "shared-util" appears more than once/i
   );
 });
 
@@ -101,13 +98,11 @@ test("validateUserscriptsTransferFile accepts resolvable shared graphs", () => {
     {
       userscripts: [
         {
-          name: "Shared",
-          moduleName: "runtime",
+          name: "runtime",
           sources: { typescript: "export const helper = 1;" },
         },
         {
-          name: "Consumer",
-          moduleName: "consumer",
+          name: "consumer",
           sources: {
             typescript: 'import { helper } from "scripts/runtime/main";',
           },
@@ -137,8 +132,7 @@ test("validateUserscriptsTransferFile reports missing global modules without blo
     {
       userscripts: [
         {
-          name: "Needs CDN",
-          moduleName: "needs-cdn",
+          name: "needs-cdn",
           sources: { typescript: "export const x = 1;" },
           globalModuleImports: ["missing-cdn", "also-missing"],
         },
@@ -156,44 +150,45 @@ test("validateUserscriptsTransferFile reports missing global modules without blo
 });
 
 const transferEntry = (
-  moduleName,
+  name,
   typescript = "export const x = 1;",
   extra = {}
 ) => ({
-  name: moduleName || "Unnamed",
-  moduleName,
+  name,
   sources: { typescript },
   ...extra,
 });
 
 test("planUserscriptsImport rejects paths used by existing scripts", () => {
-  const result = planFor({ userscripts: [transferEntry("My Lib")] }, [
-    existingScript("Other", "my-lib"),
-  ]);
-
-  assert.match(
-    result.errors.join("\n"),
-    /module path "my-lib" is already used by "Other"/i
+  const result = planFor(
+    { userscripts: [transferEntry("Lib", undefined, { package: "tools" })] },
+    [existingScript("lib", "tools", { name: "lib" })],
+    { 0: "replace" }
   );
+
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.entries[0].replaceScriptId, "id-tools/lib");
 });
 
 test("planUserscriptsImport still resolves imports of existing scripts", () => {
   const result = planFor(
     {
-      userscripts: [transferEntry("consumer", 'import "scripts/my-lib/main";')],
+      userscripts: [
+        transferEntry("consumer", 'import "scripts/tools/my-lib/main";'),
+      ],
     },
-    [existingScript("Lib", "My Lib")]
+    [existingScript("my-lib", "tools")]
   );
 
   assert.deepEqual(result.errors, []);
 });
 
-test("planUserscriptsImport resolves imports through sanitized paths", () => {
+test("planUserscriptsImport resolves imports of scripts in packages", () => {
   const result = planFor({
     userscripts: [
-      transferEntry("MyLib"),
-      transferEntry("consumer", 'import { x } from "scripts/mylib/main";'),
-      transferEntry("legacy", "export {};", { sharedImports: ["MyLib"] }),
+      transferEntry("MyLib", undefined, { package: "a/b" }),
+      transferEntry("consumer", 'import { x } from "scripts/a/b/MyLib/main";'),
+      transferEntry("legacy", "export {};", { sharedImports: ["a/b/MyLib"] }),
     ],
   });
 
@@ -201,26 +196,37 @@ test("planUserscriptsImport resolves imports through sanitized paths", () => {
   assert.equal(result.entries.length, 3);
 });
 
-test("planUserscriptsImport rejects a specifier that only resolves after sanitizing", () => {
+test("planUserscriptsImport resolves import paths case-sensitively", () => {
   const result = planFor({
     userscripts: [
       transferEntry("MyLib"),
-      transferEntry("consumer", 'import { x } from "scripts/MyLib/main";'),
+      transferEntry("consumer", 'import { x } from "scripts/mylib/main";'),
     ],
   });
 
-  assert.match(result.errors.join("\n"), /unknown shared module "MyLib"/);
+  assert.match(result.errors.join("\n"), /unknown shared module "mylib"/);
 });
 
-test("validateUserscriptsTransferFile detects duplicates after sanitizing", () => {
+test("validateUserscriptsTransferFile detects paths that differ only in case", () => {
   const result = validateUserscriptsTransferFile({
-    userscripts: [transferEntry("My Lib"), transferEntry("my-lib")],
+    userscripts: [transferEntry("My-Lib"), transferEntry("my-lib")],
   });
 
   assert.match(
     result.errors.join("\n"),
-    /shared module name "my-lib" appears more than once/i
+    /module path "my-lib" appears more than once/i
   );
+});
+
+test("validateUserscriptsTransferFile allows one name in two packages", () => {
+  const result = validateUserscriptsTransferFile({
+    userscripts: [
+      transferEntry("dom", undefined, { package: "a" }),
+      transferEntry("dom", undefined, { package: "b" }),
+    ],
+  });
+
+  assert.deepEqual(result.errors, []);
 });
 
 test("validateUserscriptsTransferFile ignores names that fall back to the script ID", () => {
@@ -231,13 +237,13 @@ test("validateUserscriptsTransferFile ignores names that fall back to the script
   assert.deepEqual(result.errors, []);
 });
 
-test("findUserscriptImportConflicts matches trimmed names against the oldest script", () => {
+test("findUserscriptImportConflicts matches paths against the oldest script", () => {
   const conflicts = findUserscriptImportConflicts(
     validateUserscriptsTransferFile({
       userscripts: [{ name: " Foo " }, { name: "Bar" }],
     }).file,
     [
-      existingScript("Foo", "", { id: "newer", createdAt: 2 }),
+      existingScript("foo", "", { id: "newer", createdAt: 2 }),
       existingScript("Foo", "", { id: "older", createdAt: 1 }),
     ]
   );
@@ -256,11 +262,11 @@ test("planUserscriptsImport requires a resolution for every conflict", () => {
 });
 
 test("planUserscriptsImport replaces the existing script and frees its module path", () => {
-  const existing = existingScript("Lib", "lib", { id: "lib-id" });
+  const existing = existingScript("lib", "", { id: "lib-id" });
   const result = planFor(
     {
       userscripts: [
-        { name: "Lib", moduleName: "lib" },
+        { name: "lib" },
         {
           name: "Consumer",
           sources: { typescript: 'import "scripts/lib/main";' },
@@ -273,81 +279,50 @@ test("planUserscriptsImport replaces the existing script and frees its module pa
 
   assert.deepEqual(result.errors, []);
   assert.equal(result.entries[0].replaceScriptId, "lib-id");
-  assert.equal(result.entries[0].entry.name, "Lib");
+  assert.equal(result.entries[0].entry.name, "lib");
   assert.equal(result.entries[1].replaceScriptId, undefined);
 });
 
 test("planUserscriptsImport renames with the lowest free increasing suffix", () => {
   const result = planFor(
-    { userscripts: [{ name: "Foo" }, { name: "Foo" }, { name: "Foo (1)" }] },
-    [existingScript("Foo"), existingScript("Foo (2)")],
+    { userscripts: [{ name: "Foo" }, { name: "Bar" }, { name: "Foo-2" }] },
+    [existingScript("Foo"), existingScript("Bar"), existingScript("Foo-3")],
     { 0: "rename", 1: "rename" }
   );
 
   assert.deepEqual(result.errors, []);
   assert.deepEqual(
     result.entries.map(({ entry }) => entry.name),
-    ["Foo (3)", "Foo (4)", "Foo (1)"]
+    ["Foo-4", "Bar-2", "Foo-2"]
   );
 });
 
 test("planUserscriptsImport strips an existing suffix before renaming", () => {
   const result = planFor(
-    { userscripts: [{ name: "Foo (1)" }] },
-    [existingScript("Foo (1)")],
+    { userscripts: [{ name: "Foo-2" }] },
+    [existingScript("Foo-2")],
     { 0: "rename" }
   );
 
-  assert.equal(result.entries[0].entry.name, "Foo (2)");
+  assert.equal(result.entries[0].entry.name, "Foo");
 });
 
-test("planUserscriptsImport gives a renamed shared script a free module path", () => {
+test("planUserscriptsImport warns that a renamed script moves to a new path", () => {
   const result = planFor(
     {
       userscripts: [
-        { name: "Lib", moduleName: "lib" },
+        { name: "lib" },
         {
           name: "Consumer",
           sources: { typescript: 'import "scripts/lib/main";' },
         },
       ],
     },
-    [existingScript("Lib", "lib"), existingScript("Other", "lib-1")],
+    [existingScript("lib"), existingScript("lib-2")],
     { 0: "rename" }
   );
 
   assert.deepEqual(result.errors, []);
-  assert.equal(result.entries[0].entry.name, "Lib (1)");
-  assert.equal(result.entries[0].entry.moduleName, "lib-2");
-  assert.match(result.warnings.join("\n"), /module path "lib-2"/);
-});
-
-test("planUserscriptsImport allows only one replacement per existing script", () => {
-  const result = planFor(
-    { userscripts: [{ name: "Foo" }, { name: "Foo" }] },
-    [existingScript("Foo")],
-    { 0: "replace", 1: "replace" }
-  );
-
-  assert.match(
-    result.errors.join("\n"),
-    /Only one imported script can replace "Foo"/
-  );
-});
-
-test("planUserscriptsImport warns when a replacement moves a module that others import", () => {
-  const result = planFor(
-    { userscripts: [{ name: "Lib", moduleName: "lib-next" }] },
-    [
-      existingScript("Lib", "lib", { id: "lib-id" }),
-      existingScript("Consumer", "", { sharedScripts: ["lib-id"] }),
-    ],
-    { 0: "replace" }
-  );
-
-  assert.deepEqual(result.errors, []);
-  assert.match(
-    result.warnings.join("\n"),
-    /from "lib" to "lib-next"; 1 existing script/
-  );
+  assert.equal(result.entries[0].entry.name, "lib-3");
+  assert.match(result.warnings.join("\n"), /imported as "lib-3"/);
 });

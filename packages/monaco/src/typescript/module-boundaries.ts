@@ -13,7 +13,7 @@ import type * as ts from "typescript";
 const MAIN_FILE = /(?:^|\/)userscripts\/[^/]+\/main\.ts$/;
 const DECLARATION_FILE = /(?:^|\/)userscripts\/[^/]+\/(?:types|own)\.d\.ts$/;
 const OWN_FILE = /(?:^|\/)userscripts\/[^/]+\/own\.d\.ts$/;
-const MAIN_SPECIFIER = /["'](?:scripts\/[^"'/]+|\.[^"']*)\/main["']/;
+const MAIN_SPECIFIER = /["'](?:scripts\/[^"']+|\.[^"']*)\/main["']/;
 
 /** A declarations editor may not import any script's main module. */
 export function isBlockedImport(

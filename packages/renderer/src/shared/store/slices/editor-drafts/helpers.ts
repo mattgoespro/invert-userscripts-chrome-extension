@@ -118,7 +118,7 @@ export function extractUserscriptMetadataUpdates(
     | "name"
     | "enabled"
     | "shared"
-    | "moduleName"
+    | "package"
     | "globalModules"
     | "urlPatterns"
     | "runAt"
@@ -128,7 +128,7 @@ export function extractUserscriptMetadataUpdates(
     name,
     enabled,
     shared,
-    moduleName,
+    package: packagePath,
     globalModules,
     urlPatterns,
     runAt,
@@ -138,7 +138,7 @@ export function extractUserscriptMetadataUpdates(
     ...(name !== undefined ? { name } : {}),
     ...(enabled !== undefined ? { enabled } : {}),
     ...(shared !== undefined ? { shared } : {}),
-    ...(moduleName !== undefined ? { moduleName } : {}),
+    ...(packagePath !== undefined ? { package: packagePath } : {}),
     ...(globalModules !== undefined ? { globalModules } : {}),
     ...(urlPatterns !== undefined ? { urlPatterns } : {}),
     ...(runAt !== undefined ? { runAt } : {}),

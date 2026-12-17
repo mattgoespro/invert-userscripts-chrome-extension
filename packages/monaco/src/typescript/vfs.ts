@@ -1,4 +1,5 @@
 import { UserscriptSourceLanguage } from "@shared/model";
+import { findScriptSpecifiers } from "@shared/shared-module-imports";
 import * as monaco from "monaco-editor";
 
 export {
@@ -82,6 +83,48 @@ function replaceModelContents(
     );
   } finally {
     replacingWorkspaceModels.delete(model);
+  }
+}
+
+/**
+ * Rewrites `scripts/<path>/main|types` specifiers in an existing model whose
+ * path `rename` maps, as undoable edits that keep the cursor in place. Used
+ * when an Explorer move renames modules that an unsaved buffer imports.
+ */
+export function rewriteModelScriptSpecifiers(
+  uri: string,
+  rename: (modulePath: string) => string | undefined
+): void {
+  const model = getExistingModel(uri);
+
+  if (!model) {
+    return;
+  }
+
+  const edits: monaco.editor.IIdentifiedSingleEditOperation[] = [];
+
+  for (const location of findScriptSpecifiers(model.getValue())) {
+    const next = rename(location.modulePath);
+
+    if (next === undefined || next === location.modulePath) {
+      continue;
+    }
+
+    const start = model.getPositionAt(location.start);
+    const end = model.getPositionAt(location.end);
+    edits.push({
+      range: new monaco.Range(
+        start.lineNumber,
+        start.column,
+        end.lineNumber,
+        end.column
+      ),
+      text: `scripts/${next}/${location.entry}`,
+    });
+  }
+
+  if (edits.length > 0) {
+    model.pushEditOperations([], edits, () => null);
   }
 }
 

@@ -113,7 +113,6 @@ export function matchingExampleScript(
   return {
     enabled: false,
     shared: false,
-    moduleName: "",
     urlPatterns: ["https://example.com/*"],
     runAt: "afterPageLoad",
     ...overrides,

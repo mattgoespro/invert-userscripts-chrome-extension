@@ -16,7 +16,7 @@ export function isStoredScript(value: unknown, id: string): boolean {
     typeof value.name !== "string" ||
     typeof value.enabled !== "boolean" ||
     typeof value.shared !== "boolean" ||
-    typeof value.moduleName !== "string" ||
+    (value.package !== undefined && typeof value.package !== "string") ||
     typeof value.typeDefinitions !== "string" ||
     !Array.isArray(value.urlPatterns) ||
     !value.urlPatterns.every((item) => typeof item === "string") ||

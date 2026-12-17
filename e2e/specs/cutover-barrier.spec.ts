@@ -11,8 +11,7 @@ test("activation drains a legacy save already admitted by the background", async
   await clearStorage(optionsPage);
   const script = buildUserscript({
     id: "cutover",
-    name: "Cutover",
-    moduleName: "cutover",
+    name: "cutover",
     shared: false,
     enabled: false,
   });

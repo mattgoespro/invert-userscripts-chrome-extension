@@ -83,8 +83,7 @@ test.describe("Inline suggestions", () => {
     seedStorage,
   }) => {
     const script = buildUserscript({
-      name: "Icons",
-      moduleName: "icons",
+      name: "icons",
       enabled: false,
       code: {
         source: {

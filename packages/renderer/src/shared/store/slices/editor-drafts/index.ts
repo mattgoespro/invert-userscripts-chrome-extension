@@ -8,6 +8,7 @@ import {
 } from "../../../services/draft-save-lifecycle";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { Userscript } from "@shared/model";
+import { rewriteScriptSpecifiers } from "@shared/shared-module-imports";
 import { setCurrentUserscript } from "../userscripts";
 import { persistScriptBuffers } from "../userscripts/thunks.userscripts";
 import {
@@ -122,6 +123,81 @@ const editorDraftsSlice = createSlice({
       prepare: (scripts: Userscript[]) => ({ payload: scripts }),
       reducer: (state, action: PayloadAction<Userscript[]>) => {
         applyResolveAllConflictsTakeRemote(state, action.payload);
+      },
+    },
+    /**
+     * Moves open drafts onto an Explorer commit's saved sources: clean
+     * buffers take the saved text, dirty buffers get the same import
+     * rewrite and stay unsaved. Dispatched before the commit so its storage
+     * echo matches `lastSynced` and isn't taken for a conflict.
+     */
+    rebaseDraftsForExplorer: {
+      prepare: (args: {
+        moduleRenames: Record<string, string>;
+        saved: Record<string, Record<DraftBuffer, string>>;
+      }) => ({ payload: args }),
+      reducer: (
+        state,
+        action: PayloadAction<{
+          moduleRenames: Record<string, string>;
+          saved: Record<string, Record<DraftBuffer, string>>;
+        }>
+      ) => {
+        const { moduleRenames, saved } = action.payload;
+        const rename = (modulePath: string) => moduleRenames[modulePath];
+
+        for (const [scriptId, buffers] of Object.entries(saved)) {
+          const draft = state.drafts[scriptId];
+
+          if (!draft) {
+            continue;
+          }
+
+          for (const buffer of Object.keys(buffers) as DraftBuffer[]) {
+            const savedCode = buffers[buffer];
+
+            if (draft.dirty[buffer]) {
+              draft[buffer] =
+                buffer === "scss"
+                  ? draft[buffer]
+                  : rewriteScriptSpecifiers(draft[buffer], rename);
+            } else {
+              draft[buffer] = savedCode;
+            }
+
+            draft.lastSynced[buffer] = savedCode;
+            draft.dirty[buffer] = draft[buffer] !== savedCode;
+          }
+
+          draft.revision += 1;
+        }
+      },
+    },
+    /** Puts drafts back as they were before a failed Explorer commit. */
+    restoreDrafts: {
+      prepare: (drafts: Record<string, EditorDraft>) => ({ payload: drafts }),
+      reducer: (state, action: PayloadAction<Record<string, EditorDraft>>) => {
+        for (const [scriptId, draft] of Object.entries(action.payload)) {
+          if (state.drafts[scriptId]) {
+            state.drafts[scriptId] = {
+              ...draft,
+              revision: state.drafts[scriptId].revision + 1,
+            };
+          }
+        }
+      },
+    },
+    /** Records the revisions an Explorer commit saved as the drafts' base. */
+    setDraftBaseRevisions: {
+      prepare: (revisions: Record<string, string>) => ({ payload: revisions }),
+      reducer: (state, action: PayloadAction<Record<string, string>>) => {
+        for (const [scriptId, revision] of Object.entries(action.payload)) {
+          const draft = state.drafts[scriptId];
+
+          if (draft) {
+            draft.baseSavedRevision = revision;
+          }
+        }
       },
     },
     flushModelToDraft: {
@@ -254,6 +330,9 @@ export const {
   resolveConflictTakeRemote,
   resolveAllConflictsTakeRemote,
   flushModelToDraft,
+  rebaseDraftsForExplorer,
+  restoreDrafts,
+  setDraftBaseRevisions,
 } = editorDraftsSlice.actions;
 
 export {

@@ -15,8 +15,7 @@ test("an incoming alias collision remains a conflict and cannot be promoted thro
   );
   const local = buildUserscript({
     id: "alias-a",
-    name: "Local alias",
-    moduleName: "same",
+    name: "same",
     shared: true,
     enabled: false,
   });
@@ -44,7 +43,7 @@ test("an incoming alias collision remains a conflict and cannot be promoted thro
       script: {
         ...local,
         id: "alias-b",
-        name: "Remote alias",
+        name: "SAME",
         code: {
           ...local.code,
           source: {
@@ -118,8 +117,8 @@ test("late parent delivery converges to the descendant and removes an apparent c
     chrome.runtime.sendMessage({ type: "publication.enableVerifiedSync" })
   );
   const source = buildUserscript({
+    name: "late-parent",
     id: "late-parent",
-    moduleName: "late-parent",
     enabled: false,
   });
   for (const [revision, parents, name, updatedAt] of [
@@ -165,9 +164,8 @@ test("verified sync waits for complete chunks and preserves concurrent branches 
   );
   const source = buildUserscript({
     id: "remote-script",
-    name: "Remote initial",
+    name: "remote",
     enabled: false,
-    moduleName: "remote",
   });
   const encoded = await encodeSyncRevision(
     { revision: "remote-1", parents: [], script: source },
@@ -201,7 +199,7 @@ test("verified sync waits for complete chunks and preserves concurrent branches 
   snapshot = await optionsPage.evaluate(() =>
     chrome.runtime.sendMessage({ type: "publication.read" })
   );
-  expect(snapshot.documents[0].script.name).toBe("Remote initial");
+  expect(snapshot.documents[0].script.name).toBe("remote");
   const local = await optionsPage.evaluate(
     (command) =>
       chrome.runtime.sendMessage({ type: "publication.commit", command }),
@@ -279,7 +277,6 @@ async function seedDuplicateAlias(
   const local = buildUserscript({
     id: "dup-a",
     name: "toasts",
-    moduleName: "toasts",
     shared: true,
     enabled: false,
   });
@@ -353,8 +350,8 @@ async function readScripts(optionsPage: import("@playwright/test").Page) {
   );
   return snapshot.documents
     .map(
-      (document: { script: { id: string; moduleName: string } }) =>
-        `${document.script.id}:${document.script.moduleName}`
+      (document: { script: { name: string; id: string } }) =>
+        `${document.script.id}:${document.script.name}`
     )
     .sort();
 }
@@ -364,7 +361,7 @@ test("a copy with the same code under another ID is settled without a conflict",
   clearStorage,
 }) => {
   await clearStorage(optionsPage);
-  await seedDuplicateAlias(optionsPage, { name: "toasts (work)" });
+  await seedDuplicateAlias(optionsPage, {});
   const status = await optionsPage.evaluate(() =>
     chrome.runtime.sendMessage({ type: "publication.status" })
   );

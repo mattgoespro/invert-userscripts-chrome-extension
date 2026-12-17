@@ -64,8 +64,14 @@ export function installChromeSyncMock() {
   };
 }
 
-export function buildUserscriptFixture(overrides = {}) {
+export function buildUserscriptFixture(input = {}) {
   const now = Date.now();
+  // A non-empty `moduleName` names a script given no name: the import path
+  // is now the script's name.
+  const { moduleName, ...overrides } = input;
+  if (moduleName && overrides.name === undefined) {
+    overrides.name = moduleName;
+  }
 
   return {
     id: "script-1",
@@ -73,7 +79,7 @@ export function buildUserscriptFixture(overrides = {}) {
     enabled: true,
     status: "saved",
     shared: false,
-    moduleName: "fixture-script",
+    package: "",
     sharedScripts: [],
     globalModules: [],
     typeDefinitions: "",

@@ -105,8 +105,7 @@ test("an agent's type change reaches importers' diagnostics without a reload", a
 }) => {
   const library = buildUserscript({
     id: "agent-types-library",
-    name: "Agent types library",
-    moduleName: "agent-types-library",
+    name: "agent-types-library",
     shared: true,
     enabled: false,
     typeDefinitions: "export interface Options {\n  count: number;\n}",
@@ -122,7 +121,6 @@ test("an agent's type change reaches importers' diagnostics without a reload", a
   const consumer = buildUserscript({
     id: "agent-types-consumer",
     name: "Agent types consumer",
-    moduleName: "",
     shared: false,
     code: {
       source: {
@@ -205,7 +203,6 @@ test("an agent's save into the open script leaves no unsaved edits", async ({
   const script = buildUserscript({
     id: "agent-open-script",
     name: "Agent open script",
-    moduleName: "",
     shared: false,
     code: {
       source: {

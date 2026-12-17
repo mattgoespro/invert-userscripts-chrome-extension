@@ -26,8 +26,7 @@ test.describe("Scripts — shared module imports", () => {
   }) => {
     const url = "https://shared-import.invert.test/";
     const dependency = buildUserscript({
-      name: "Material Icons",
-      moduleName: "material-icons",
+      name: "material-icons",
       shared: true,
       enabled: false,
       code: {
@@ -45,7 +44,6 @@ test.describe("Scripts — shared module imports", () => {
     const consumers = ["first", "second"].map((name) =>
       buildUserscript({
         name,
-        moduleName: "",
         shared: false,
         enabled: true,
         runAt: "afterPageLoad",
@@ -123,8 +121,7 @@ test.describe("Scripts — shared module imports", () => {
     const dependency = (color: string) =>
       buildUserscript({
         id: "shared-css-dependency",
-        name: "Shared CSS dependency",
-        moduleName: "shared-css-dependency",
+        name: "shared-css-dependency",
         shared: true,
         enabled: false,
         code: {
@@ -138,7 +135,6 @@ test.describe("Scripts — shared module imports", () => {
     const consumer = buildUserscript({
       id: "shared-css-consumer",
       name: "Shared CSS consumer",
-      moduleName: "",
       shared: false,
       enabled: true,
       runAt: "afterPageLoad",
@@ -201,8 +197,7 @@ test.describe("Scripts — shared module imports", () => {
     seedStorage,
   }) => {
     const exporter = buildUserscript({
-      name: "Logger | Utility",
-      moduleName: "logger",
+      name: "logger",
       shared: true,
       sharedScripts: [],
       code: {
@@ -219,8 +214,7 @@ test.describe("Scripts — shared module imports", () => {
     });
 
     const unrelated = buildUserscript({
-      name: "Pretty Stringify | Utility",
-      moduleName: "pretty-stringify",
+      name: "pretty-stringify",
       shared: true,
       sharedScripts: [],
       code: {
@@ -239,8 +233,7 @@ test.describe("Scripts — shared module imports", () => {
     // Deliberately leave sharedScripts empty so IntelliSense must resolve the
     // dependency from the TypeScript import (and keep shared modules resident).
     const consumer = buildUserscript({
-      name: "DOM Utils | Utility",
-      moduleName: "dom-utils",
+      name: "dom-utils",
       shared: true,
       sharedScripts: [],
       code: {
@@ -248,7 +241,7 @@ test.describe("Scripts — shared module imports", () => {
           typescript: [
             'import { createLogger } from "scripts/logger/main";',
             "",
-            'const log = createLogger("DOM Utils | Utility");',
+            'const log = createLogger("dom-utils");',
             "",
             "export function isParentFrame(window: Window): boolean {",
             "  return window === window.top;",
@@ -281,31 +274,29 @@ test.describe("Scripts — shared module imports", () => {
     await options.waitForReady();
     await options.waitForEditorReady();
 
-    await expect(scripts.scriptNameInput).toHaveValue("DOM Utils | Utility", {
-      timeout: 15_000,
-    });
+    await expect(scripts.scriptTitle).toHaveAttribute(
+      "data-script-name",
+      "dom-utils",
+      {
+        timeout: 15_000,
+      }
+    );
     await waitForTypescriptEditorText(
       optionsPage,
       'from "scripts/logger/main"'
     );
     await expectNoModuleImportErrors(optionsPage);
 
-    await scripts.selectScript("Logger | Utility", "createLogger");
+    await scripts.selectScript("logger", "createLogger");
     await expectNoModuleImportErrors(optionsPage);
 
-    await scripts.selectScript(
-      "DOM Utils | Utility",
-      'from "scripts/logger/main"'
-    );
+    await scripts.selectScript("dom-utils", 'from "scripts/logger/main"');
     await expectNoModuleImportErrors(optionsPage);
 
-    await scripts.selectScript("Pretty Stringify | Utility", "prettyStringify");
+    await scripts.selectScript("pretty-stringify", "prettyStringify");
     await expectNoModuleImportErrors(optionsPage);
 
-    await scripts.selectScript(
-      "DOM Utils | Utility",
-      'from "scripts/logger/main"'
-    );
+    await scripts.selectScript("dom-utils", 'from "scripts/logger/main"');
     await expectNoModuleImportErrors(optionsPage);
   });
 
@@ -315,8 +306,7 @@ test.describe("Scripts — shared module imports", () => {
     seedStorage,
   }) => {
     const prettyStringify = buildUserscript({
-      name: "Pretty Stringify | Utility",
-      moduleName: "pretty-stringify",
+      name: "pretty-stringify",
       shared: true,
       sharedScripts: [],
       code: {
@@ -333,8 +323,7 @@ test.describe("Scripts — shared module imports", () => {
     });
 
     const logger = buildUserscript({
-      name: "Logger | Utility",
-      moduleName: "logger",
+      name: "logger",
       shared: true,
       sharedScripts: [],
       code: {
@@ -367,9 +356,13 @@ test.describe("Scripts — shared module imports", () => {
 
     await options.waitForReady();
     await options.waitForEditorReady();
-    await expect(scripts.scriptNameInput).toHaveValue("Logger | Utility", {
-      timeout: 15_000,
-    });
+    await expect(scripts.scriptTitle).toHaveAttribute(
+      "data-script-name",
+      "logger",
+      {
+        timeout: 15_000,
+      }
+    );
     await waitForTypescriptEditorText(optionsPage, "prettyStringify");
     await expandProblemsDrawer(optionsPage);
     await expect(
@@ -394,8 +387,7 @@ test.describe("Scripts — shared module imports", () => {
     const exporterId = "a8ee5963-bf40-462a-a423-d613e70fc13b";
     const exporter = buildUserscript({
       id: exporterId,
-      name: "Logger | Utility",
-      moduleName: exporterId,
+      name: exporterId,
       shared: false,
       sharedScripts: [],
       code: {
@@ -410,7 +402,6 @@ test.describe("Scripts — shared module imports", () => {
 
     const consumer = buildUserscript({
       name: "DOM Interaction | Utilities",
-      moduleName: "",
       shared: false,
       sharedScripts: [],
       code: {
@@ -439,7 +430,8 @@ test.describe("Scripts — shared module imports", () => {
 
     await options.waitForReady();
     await options.waitForEditorReady();
-    await expect(scripts.scriptNameInput).toHaveValue(
+    await expect(scripts.scriptTitle).toHaveAttribute(
+      "data-script-name",
       "DOM Interaction | Utilities",
       { timeout: 15_000 }
     );

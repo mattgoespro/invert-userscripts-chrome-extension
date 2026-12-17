@@ -50,8 +50,7 @@ test("two independent profiles retain concurrent edits and converge after explic
     await request(page, { type: "publication.enableVerifiedSync" });
     const script = buildUserscript({
       id: "replicated",
-      name: "Base",
-      moduleName: "replicated",
+      name: "replicated",
       shared: false,
       enabled: false,
     });

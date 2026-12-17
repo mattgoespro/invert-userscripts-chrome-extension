@@ -37,7 +37,7 @@ const stylesheet = createCompilerRequests({
 });
 
 export function buildUserscriptJavascript(
-  script: Pick<Userscript, "shared" | "moduleName" | "id">,
+  script: Pick<Userscript, "shared" | "name" | "package" | "id">,
   sourceCode: string,
   options: CompiledOutputBuildOptions
 ): Promise<UserscriptCompileResult> {

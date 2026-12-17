@@ -37,6 +37,10 @@ export interface GlobalState {
    */
   scriptListCaptions?: boolean;
   /**
+   * Package paths expanded in the Explorer.
+   */
+  explorerExpanded?: string[];
+  /**
    * The currently active sidebar navigation tab.
    */
   activeSidebarTab?: AppSidebarTab;

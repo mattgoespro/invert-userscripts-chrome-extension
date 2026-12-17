@@ -11,10 +11,10 @@ import { buildUserscriptFixture } from "./helpers/fixtures.mjs";
 describe("serializeUserscript", () => {
   it("omits default-valued fields to keep sync payloads sparse", () => {
     const script = buildUserscriptFixture({
+      package: "   ",
       enabled: false,
       status: "saved",
       shared: false,
-      moduleName: "   ",
       sharedScripts: [],
       globalModules: [],
       typeDefinitions: "",
@@ -40,10 +40,10 @@ describe("serializeUserscript", () => {
 
   it("includes only non-default flags, sources, and afterPageLoad runAt", () => {
     const script = buildUserscriptFixture({
+      package: "tools/dom",
       enabled: true,
       status: "modified",
       shared: true,
-      moduleName: "utils",
       sharedScripts: ["dep-1"],
       globalModules: ["mod-1"],
       typeDefinitions: "export type T = 1;",
@@ -61,7 +61,7 @@ describe("serializeUserscript", () => {
     assert.equal(payload.enabled, true);
     assert.equal(payload.status, "modified");
     assert.equal(payload.shared, true);
-    assert.equal(payload.moduleName, "utils");
+    assert.equal(payload.package, "tools/dom");
     assert.deepEqual(payload.sharedScripts, ["dep-1"]);
     assert.deepEqual(payload.globalModules, ["mod-1"]);
     assert.equal(payload.typeDefinitions, "export type T = 1;");
@@ -103,7 +103,7 @@ describe("hydrateUserscript", () => {
     assert.equal(script.enabled, false);
     assert.equal(script.status, "saved");
     assert.equal(script.shared, false);
-    assert.equal(script.moduleName, "");
+    assert.equal(script.package, "");
     assert.deepEqual(script.sharedScripts, []);
     assert.deepEqual(script.globalModules, []);
     assert.equal(script.typeDefinitions, "");
@@ -124,11 +124,7 @@ describe("hydrateUserscript", () => {
   });
 
   it("uses createdAt as updatedAt fallback when only createdAt is present", () => {
-    const script = hydrateUserscript(
-      "id-3",
-      { name: "X", createdAt: 50 },
-      999
-    );
+    const script = hydrateUserscript("id-3", { name: "X", createdAt: 50 }, 999);
 
     assert.equal(script.createdAt, 50);
     assert.equal(script.updatedAt, 50);

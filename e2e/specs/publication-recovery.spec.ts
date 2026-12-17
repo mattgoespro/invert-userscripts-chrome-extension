@@ -16,9 +16,9 @@ test("a restarted service worker returns the durable receipt without committing 
         id: "restart",
         expectedRevision: null as string | null,
         script: buildUserscript({
+          name: "restart",
           id: "restart",
           enabled: false,
-          moduleName: "restart",
         }),
       },
     ],
@@ -68,10 +68,9 @@ test("a worker stopped during JavaScript reports unknown and never repeats the e
     '(async function(){document.documentElement.setAttribute("data-started",String(Number(document.documentElement.getAttribute("data-started")||0)+1));await new Promise(()=>{});})();';
   const script = buildUserscript({
     id: "effect",
-    name: "Interrupted effect",
+    name: "effect",
     enabled: true,
     shared: false,
-    moduleName: "effect",
     urlPatterns: ["https://interrupted.invert.test/*"],
     code: {
       source: { typescript: code, scss: "" },

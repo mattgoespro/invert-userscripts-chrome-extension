@@ -16,7 +16,6 @@ test("internal pages silently skip injection, show an inactive badge, and restor
   const script = buildUserscript({
     enabled: true,
     shared: false,
-    moduleName: "",
     urlPatterns: ["*"],
     code: {
       source: { typescript: code, scss: "" },
@@ -55,13 +54,11 @@ test("internal pages silently skip injection, show an inactive badge, and restor
     });
   try {
     await page.goto("chrome://settings/");
-    await expect
-      .poll(badge)
-      .toEqual({
-        text: "–",
-        color: [107, 114, 128, 255],
-        title: "Invert IDE — Scripts cannot run on this page",
-      });
+    await expect.poll(badge).toEqual({
+      text: "–",
+      color: [107, 114, 128, 255],
+      title: "Invert IDE — Scripts cannot run on this page",
+    });
     const applied = await optionsPage.evaluate(
       (id) =>
         chrome.runtime.sendMessage({
@@ -90,21 +87,17 @@ test("internal pages silently skip injection, show an inactive badge, and restor
       "data-invert-restricted-test",
       "ran"
     );
-    await expect
-      .poll(badge)
-      .toEqual({
-        text: "1",
-        color: [251, 191, 36, 255],
-        title: "Invert IDE Userscripts",
-      });
+    await expect.poll(badge).toEqual({
+      text: "1",
+      color: [251, 191, 36, 255],
+      title: "Invert IDE Userscripts",
+    });
     await page.goto("chrome://extensions/");
-    await expect
-      .poll(badge)
-      .toEqual({
-        text: "–",
-        color: [107, 114, 128, 255],
-        title: "Invert IDE — Scripts cannot run on this page",
-      });
+    await expect.poll(badge).toEqual({
+      text: "–",
+      color: [107, 114, 128, 255],
+      title: "Invert IDE — Scripts cannot run on this page",
+    });
     expect(errors).toEqual([]);
   } finally {
     extensionContext.off("console", onConsole);

@@ -22,9 +22,9 @@ function getImportedModulePath(
   }
 
   const remainder = text.slice(SCRIPTS_MODULE_PREFIX.length);
-  const slashIndex = remainder.indexOf("/");
+  const slashIndex = remainder.lastIndexOf("/");
 
-  if (slashIndex === -1) {
+  if (slashIndex <= 0) {
     return undefined;
   }
 

@@ -2,10 +2,10 @@ import { test, expect } from "../fixtures";
 import { buildUserscriptSyncManifest } from "../fixtures/userscript-storage";
 import type { Userscript } from "../../packages/shared/src/model";
 import { buildCompiledLocalEntry } from "../helpers/injection";
-const script = (id: string, moduleName = id): Userscript => ({
+const script = (id: string, name = id): Userscript => ({
   id,
-  moduleName,
-  name: id,
+  name,
+  package: "",
   enabled: false,
   status: "saved",
   shared: false,

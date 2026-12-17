@@ -13,6 +13,7 @@ import { selectProblemSummary } from "@/shared/store/slices/workspace";
 import { summarizeUrlPatterns } from "@/shared/utils/script-site";
 import { PackageIcon } from "lucide-react";
 import clsx from "clsx";
+import type { ReactNode } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 type WorkspaceRoot = Parameters<typeof selectProblemSummary>[0];
@@ -23,6 +24,10 @@ type ScriptListItemProps = {
   onScriptSelected?: (scriptId: string) => void;
   /** Show the URL pattern caption under the script name. */
   showCaption?: boolean;
+  /** Extra left padding in pixels, for nesting in the Explorer. */
+  indent?: number;
+  /** Replaces the name, such as with an inline rename field. */
+  nameSlot?: ReactNode;
 };
 
 type ToggleResult = {
@@ -46,6 +51,8 @@ export function ScriptListItem({
   active = false,
   onScriptSelected,
   showCaption = true,
+  indent = 0,
+  nameSlot,
 }: ScriptListItemProps) {
   // Shared by IDE store and compile-free popup store (both have thunk middleware).
   const dispatch = useDispatch() as unknown as ThunkDispatch;
@@ -117,6 +124,13 @@ export function ScriptListItem({
         onScriptSelected && "cursor-pointer",
         rowStyle
       )}
+      style={
+        indent
+          ? {
+              paddingLeft: `calc(var(--spacing-md) - 3px + ${indent}px)`,
+            }
+          : undefined
+      }
       onClick={() => onSelectScript()}
     >
       <span
@@ -132,19 +146,20 @@ export function ScriptListItem({
               : "text-text-muted-strong"
         )}
       >
-        {onScriptSelected ? (
-          // The row handles the click, so mouse users keep the whole row as a
-          // target; this button gives keyboards and screen readers the action.
-          <button
-            type="button"
-            aria-current={active ? "true" : undefined}
-            className="block w-full cursor-pointer truncate text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-          >
-            {script.name}
-          </button>
-        ) : (
-          script.name
-        )}
+        {nameSlot ??
+          (onScriptSelected ? (
+            // The row handles the click, so mouse users keep the whole row as a
+            // target; this button gives keyboards and screen readers the action.
+            <button
+              type="button"
+              aria-current={active ? "true" : undefined}
+              className="block w-full cursor-pointer truncate text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            >
+              {script.name}
+            </button>
+          ) : (
+            script.name
+          ))}
       </span>
       <div
         className={clsx("flex items-center gap-2", showCaption && "row-span-2")}

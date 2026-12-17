@@ -11,8 +11,7 @@ test.describe("Scripts — quick navigation", () => {
     seedStorage,
   }) => {
     const exporter = buildUserscript({
-      name: "Logger | Utility",
-      moduleName: "logger",
+      name: "logger",
       shared: true,
       code: {
         source: {
@@ -29,8 +28,7 @@ test.describe("Scripts — quick navigation", () => {
       },
     });
     const consumer = buildUserscript({
-      name: "Consumer",
-      moduleName: "consumer",
+      name: "consumer",
       code: {
         source: {
           typescript: [
@@ -59,9 +57,13 @@ test.describe("Scripts — quick navigation", () => {
     const scripts = new ScriptsPage(optionsPage);
     await options.waitForReady();
     await options.waitForEditorReady();
-    await expect(scripts.scriptNameInput).toHaveValue("Consumer", {
-      timeout: 15_000,
-    });
+    await expect(scripts.scriptTitle).toHaveAttribute(
+      "data-script-name",
+      "consumer",
+      {
+        timeout: 15_000,
+      }
+    );
     await waitForTypescriptEditorText(optionsPage, "const log = createLogger");
 
     const usage = optionsPage
@@ -73,9 +75,13 @@ test.describe("Scripts — quick navigation", () => {
     // Definitions need the language service; retry until the link resolves.
     await expect(async () => {
       await usage.click({ modifiers: ["ControlOrMeta"] });
-      await expect(scripts.scriptNameInput).toHaveValue("Logger | Utility", {
-        timeout: 2_000,
-      });
+      await expect(scripts.scriptTitle).toHaveAttribute(
+        "data-script-name",
+        "logger",
+        {
+          timeout: 2_000,
+        }
+      );
     }).toPass({ timeout: 20_000 });
 
     await waitForTypescriptEditorText(

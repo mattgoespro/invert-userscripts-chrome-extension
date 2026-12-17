@@ -49,10 +49,7 @@ test("detectDraftConflict returns null when no buffers are dirty", () => {
     },
   });
 
-  assert.equal(
-    detectDraftConflict("script-1", buildDraft(), remote),
-    null
-  );
+  assert.equal(detectDraftConflict("script-1", buildDraft(), remote), null);
 });
 
 test("detectDraftConflict returns null when dirty buffers already match remote", () => {
@@ -138,7 +135,7 @@ test("extractUserscriptMetadataUpdates keeps only metadata fields", () => {
     name: "Renamed",
     enabled: false,
     shared: true,
-    moduleName: "renamed",
+    package: "tools/dom",
     globalModules: ["mod-1"],
     urlPatterns: ["https://example.com/*"],
     runAt: "beforePageLoad",
@@ -154,7 +151,7 @@ test("extractUserscriptMetadataUpdates keeps only metadata fields", () => {
     name: "Renamed",
     enabled: false,
     shared: true,
-    moduleName: "renamed",
+    package: "tools/dom",
     globalModules: ["mod-1"],
     urlPatterns: ["https://example.com/*"],
     runAt: "beforePageLoad",

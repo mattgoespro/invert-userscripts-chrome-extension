@@ -1,4 +1,4 @@
-import { Userscript } from "../model";
+import { normalizePackagePath, Userscript } from "../model";
 
 /**
  * Sparse sync-storage representation of a userscript. Optional fields are
@@ -10,7 +10,7 @@ export type StoredUserscriptPayload = {
   status?: Userscript["status"];
   error?: true;
   shared?: true;
-  moduleName?: string;
+  package?: string;
   sharedScripts?: string[];
   globalModules?: string[];
   typeDefinitions?: string;
@@ -57,8 +57,10 @@ export function serializeUserscript(script: Userscript): StoredUserscriptPayload
     payload.shared = true;
   }
 
-  if (script.moduleName.trim().length > 0) {
-    payload.moduleName = script.moduleName;
+  const packagePath = normalizePackagePath(script.package);
+
+  if (packagePath.length > 0) {
+    payload.package = packagePath;
   }
 
   if (script.sharedScripts.length > 0) {
@@ -152,7 +154,7 @@ export function hydrateUserscript(
     status: payload.status ?? "saved",
     error: payload.error,
     shared: payload.shared ?? false,
-    moduleName: payload.moduleName ?? "",
+    package: normalizePackagePath(payload.package),
     sharedScripts: payload.sharedScripts ?? [],
     globalModules: payload.globalModules ?? [],
     typeDefinitions: payload.typeDefinitions ?? "",

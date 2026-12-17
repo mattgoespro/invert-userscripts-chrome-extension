@@ -57,7 +57,6 @@ for (const change of ["disable", "navigate"] as const) {
       name: "Delayed injection",
       shared: false,
       enabled: true,
-      moduleName: "",
       urlPatterns: [origin + "/first"],
       code: {
         source: { typescript: source, scss: "html { opacity: 0.5; }" },

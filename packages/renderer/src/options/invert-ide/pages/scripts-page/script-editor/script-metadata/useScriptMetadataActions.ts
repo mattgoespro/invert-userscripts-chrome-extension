@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback } from "react";
 import { Userscript } from "@shared/model";
 import { useAppDispatch } from "@/shared/store/hooks";
 import { describeError } from "@/shared/utils/error-details";
 import { useToast } from "@/shared/components/toast/ToastProvider";
+import { useConfirm } from "@/shared/components/dialog/ConfirmDialog";
 import {
-  createKeyedDebouncer,
   rebaseListUpdates,
   type MetadataUpdates,
 } from "@/shared/services/metadata-edits";
@@ -13,11 +13,8 @@ import {
   updateUserscript,
 } from "@/shared/store/slices/userscripts/thunks.userscripts";
 
-const MODULE_NAME_DEBOUNCE_MS = 400;
-
 export interface ScriptMetadataActions {
   updateScript: (updates: Partial<Userscript>) => Promise<void>;
-  updateModuleName: (value: string) => void;
   deleteScript: () => void;
 }
 
@@ -30,6 +27,7 @@ export function useScriptMetadataActions(
   const scriptUrlPatterns = script?.urlPatterns;
   const dispatch = useAppDispatch();
   const { toast } = useToast();
+  const confirm = useConfirm();
 
   const publish = useCallback(
     async (id: string, updates: MetadataUpdates) => {
@@ -46,19 +44,6 @@ export function useScriptMetadataActions(
     [dispatch, toast]
   );
 
-  const moduleNameDebouncer = useMemo(
-    () =>
-      createKeyedDebouncer<string>((id, value) => {
-        void publish(id, {
-          moduleName: value,
-          shared: value.trim().length > 0,
-        });
-      }, MODULE_NAME_DEBOUNCE_MS),
-    [publish]
-  );
-
-  useEffect(() => () => moduleNameDebouncer.flush(), [moduleNameDebouncer]);
-
   // Callers compute whole lists from what they rendered, which can lag behind
   // edits still publishing. Rebasing applies only what this edit changed.
   const updateScript = useCallback(
@@ -70,19 +55,20 @@ export function useScriptMetadataActions(
     [publish, scriptId, scriptUrlPatterns]
   );
 
-  const updateModuleName = useCallback(
-    (value: string) => moduleNameDebouncer.schedule(scriptId, value),
-    [moduleNameDebouncer, scriptId]
-  );
-
   const deleteScript = useCallback(() => {
-    if (!confirm(`Delete “${scriptName}”? This can’t be undone.`)) {
-      return;
-    }
+    void (async () => {
+      const confirmed = await confirm({
+        title: "Delete script",
+        message: `Delete “${scriptName}”? This can’t be undone.`,
+        confirmLabel: "Delete",
+        destructive: true,
+      });
 
-    moduleNameDebouncer.cancel(scriptId);
-    dispatch(deleteUserscript(scriptId));
-  }, [dispatch, moduleNameDebouncer, scriptId, scriptName]);
+      if (confirmed) {
+        await dispatch(deleteUserscript(scriptId));
+      }
+    })();
+  }, [confirm, dispatch, scriptId, scriptName]);
 
-  return { updateScript, updateModuleName, deleteScript };
+  return { updateScript, deleteScript };
 }

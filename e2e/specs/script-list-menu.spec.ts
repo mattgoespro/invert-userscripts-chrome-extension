@@ -11,14 +11,12 @@ test("script list defaults to display-name ordering, switches to creation order,
     buildUserscript({
       id: "old",
       name: "Zulu",
-      moduleName: "aaa",
       createdAt: 1000,
       enabled: false,
     }),
     buildUserscript({
       id: "new",
       name: "Alpha",
-      moduleName: "zzz",
       createdAt: 3000,
       enabled: false,
     }),
@@ -38,7 +36,7 @@ test("script list defaults to display-name ordering, switches to creation order,
   await optionsPage.reload();
   await new OptionsPage(optionsPage).waitForReady();
   const names = optionsPage.locator(
-    '[data-testid="scripts-sidebar"] .group > span'
+    '[data-testid="scripts-sidebar"] [data-testid^="explorer-script-"] .group > span'
   );
   await expect(names).toHaveText(["Alpha", "beta", "Zulu"]);
   const sortTrigger = optionsPage.getByRole("button", { name: "Sort scripts" });

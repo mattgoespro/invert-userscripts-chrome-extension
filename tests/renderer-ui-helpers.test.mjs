@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isBackdropPointer } from "../packages/renderer/src/shared/components/dialog/backdrop.ts";
-import {
-  buildNameUpdates,
-  mirrorsScriptName,
-} from "../packages/renderer/src/options/invert-ide/pages/scripts-page/script-editor/script-metadata/name-updates.ts";
 import { getFocusWrapTarget } from "../packages/renderer/src/options/invert-ide/pages/scripts-page/script-editor/script-details/focus-trap.ts";
 import { readBuildOutput } from "../packages/renderer/src/options/invert-ide/pages/scripts-page/script-editor/live-output-result.ts";
 import { parseNumberSetting } from "../packages/renderer/src/options/invert-ide/pages/settings-page/number-setting.ts";
@@ -33,38 +29,6 @@ test("a press inside the dialog is not a backdrop press", () => {
   assert.equal(isBackdropPointer(at(dialog, 50, 50)), true);
   assert.equal(isBackdropPointer(at(dialog, 200, 200)), false);
   assert.equal(isBackdropPointer(at({}, 200, 200)), false);
-});
-
-test("retyping a cleared name doesn't share a script that never was", () => {
-  assert.equal(mirrorsScriptName({ name: "", moduleName: "" }), false);
-  assert.equal(mirrorsScriptName({ name: "Old", moduleName: "" }), false);
-  assert.deepEqual(buildNameUpdates("a", false), { name: "a" });
-});
-
-test("a module name that mirrors the script name follows renames", () => {
-  assert.equal(mirrorsScriptName({ name: "Foo", moduleName: "foo" }), true);
-  assert.equal(mirrorsScriptName({ name: "Foo", moduleName: "custom" }), false);
-  assert.deepEqual(buildNameUpdates("Bar", true), {
-    name: "Bar",
-    moduleName: "bar",
-    shared: true,
-  });
-  assert.deepEqual(buildNameUpdates("Bar", false), { name: "Bar" });
-});
-
-test("a shared script stays shared when its name passes through empty", () => {
-  // Decided once when the edit starts, from the shared script "Foo".
-  const mirrorsName = mirrorsScriptName({ name: "Foo", moduleName: "foo" });
-  assert.deepEqual(buildNameUpdates("", mirrorsName), {
-    name: "",
-    moduleName: "",
-    shared: false,
-  });
-  assert.deepEqual(buildNameUpdates("Bar", mirrorsName), {
-    name: "Bar",
-    moduleName: "bar",
-    shared: true,
-  });
 });
 
 test("Tab cycles at the ends of the drawer and leaves the middle alone", () => {

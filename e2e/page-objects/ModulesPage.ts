@@ -56,10 +56,13 @@ export class ModulesPage {
    * Accepts the confirm() dialog automatically.
    */
   async deleteModule(name: string) {
-    this.page.on("dialog", (dialog) => dialog.accept());
     await this.expandModule(name);
     await this.moduleRow(name)
       .getByRole("button", { name: `Delete ${name}`, exact: true })
+      .click();
+    await this.page
+      .getByTestId("confirm-dialog")
+      .getByRole("button", { name: "Delete", exact: true })
       .click();
   }
 

@@ -21,7 +21,6 @@ test("a committed disable removes CSS after worker restart without a renderer ef
   const script = buildUserscript({
     id: "css-recovery",
     name: "CSS recovery",
-    moduleName: "",
     shared: false,
     enabled: true,
     urlPatterns: ["https://css-recovery.invert.test/*"],

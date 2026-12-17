@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { describe, it } from "node:test";
@@ -84,7 +84,7 @@ function harness(count = 1) {
   const scripts = Array.from({ length: count }, (_, i) =>
     buildUserscriptFixture({
       id: `${prefix}-${i}`,
-      moduleName: `${prefix}-${i}`,
+      name: `${prefix}-${i}`,
     })
   );
   const sources = Object.fromEntries(
@@ -187,6 +187,7 @@ function harness(count = 1) {
       CompiledCodeStorage: compiledStorage,
     },
     "../../../services/userscript-publication": publication,
+    "@shared/model": model,
     "@shared/utils": { uuid: () => `${prefix}-created` },
     "./messaging": { sendSetEnabledMessage: apply },
     "./state.userscripts": { DefaultNewUserscriptName: "New Script" },
@@ -273,6 +274,7 @@ function harness(count = 1) {
     "./editor-drafts-transitions": transitions,
     "./state.editor-drafts": draftState,
     "./helpers": draftHelpers,
+    "@shared/shared-module-imports": imports,
     "./selectors": {},
   });
   const conflicts = loadModule(
@@ -717,7 +719,7 @@ describe("derived result acceptance", () => {
     const h = harness();
     const current = {
       ...h.scripts[0],
-      name: "current name",
+      urlPatterns: ["https://current.example/*"],
       enabled: false,
       typeDefinitions: "new types",
     };
@@ -726,12 +728,12 @@ describe("derived result acceptance", () => {
     result.code.compiled.javascript = "rebuilt";
     h.store.dispatch(h.thunks.acceptRebuiltArtifact(result));
     const accepted = h.store.getState().userscripts.scripts[h.id];
-    assert.equal(accepted.name, "current name");
+    assert.deepEqual(accepted.urlPatterns, ["https://current.example/*"]);
     assert.equal(accepted.enabled, false);
     assert.equal(accepted.typeDefinitions, "new types");
     assert.equal(accepted.code.compiled.javascript, "rebuilt");
     const obsolete = structuredClone(result);
-    obsolete.moduleName = "obsolete module";
+    obsolete.package = "obsolete";
     obsolete.code.compiled.javascript = "obsolete";
     h.store.dispatch(h.thunks.acceptRebuiltArtifact(obsolete));
     assert.equal(
@@ -1003,7 +1005,6 @@ function transferFile() {
       {
         name: "Imported",
         enabled: false,
-        moduleName: "",
         globalModuleImports: [],
         sharedImports: [],
         sources: {
@@ -1442,12 +1443,12 @@ describe("draft save baselines and ownership", () => {
 });
 
 describe("import module path collisions", () => {
-  const entry = (name, moduleName, extra = {}) => ({
+  const entry = (name, pkg = "", extra = {}) => ({
     name,
     enabled: false,
     urlPatterns: [],
     runAt: "afterPageLoad",
-    moduleName,
+    package: pkg,
     sources: {
       typescript: "export const value = 1;",
       "typescript-declarations": "",
@@ -1469,29 +1470,27 @@ describe("import module path collisions", () => {
     const h = harness();
     const before = Object.keys(h.sources).length;
     await assert.rejects(
-      importFile(h, [
-        entry("Fresh", "fresh"),
-        entry("Again", h.id.toUpperCase()),
-      ]),
+      importFile(h, [entry("Fresh"), entry(h.scripts[0].name.toUpperCase())]),
       { message: /already used/ }
     );
     assert.equal(Object.keys(h.sources).length, before);
   });
 
-  it("rejects names in one file that sanitize to the same path", async () => {
+  it("rejects names in one file that differ only in case", async () => {
     const h = harness();
     await assert.rejects(
-      importFile(h, [entry("A", "My Lib"), entry("B", "my-lib")]),
-      { message: /Module path "my-lib" is already used by "A"/ }
+      importFile(h, [entry("My-Lib", "tools"), entry("my-lib", "tools")]),
+      { message: /Module path "tools\/my-lib" is already used by "My-Lib"/ }
     );
   });
 
-  it("links explicit shared imports through their sanitized paths", async () => {
+  it("links explicit shared imports through package paths", async () => {
     const h = harness();
     const [library, consumer] = await importFile(h, [
-      entry("Library", "My Lib"),
-      entry("Consumer", "consumer", { sharedImports: ["My Lib"] }),
+      entry("my-lib", "tools"),
+      entry("consumer", "", { sharedImports: ["tools/my-lib"] }),
     ]);
+    assert.equal(library.package, "tools");
     assert.deepEqual([...consumer.sharedScripts], [library.id]);
   });
 
@@ -1503,7 +1502,7 @@ describe("import module path collisions", () => {
         h.thunks.importUserscripts({
           file: {
             userscripts: [
-              entry(existing.name, existing.moduleName, {
+              entry(existing.name, "", {
                 sources: {
                   typescript: "export const replaced = 2;",
                   "typescript-declarations": "",
@@ -1541,25 +1540,17 @@ describe("import module path collisions", () => {
     const { scripts } = await h.store
       .dispatch(
         h.thunks.importUserscripts({
-          file: {
-            userscripts: [
-              entry(existing.name, existing.moduleName),
-              entry(existing.name, ""),
-            ],
-          },
-          resolutions: { 0: "rename", 1: "rename" },
+          file: { userscripts: [entry(existing.name)] },
+          resolutions: { 0: "rename" },
         })
       )
       .unwrap();
 
     assert.deepEqual(
-      scripts.map(({ name, moduleName }) => [name, moduleName]),
-      [
-        [`${existing.name} (1)`, `${existing.moduleName}-1`],
-        [`${existing.name} (2)`, ""],
-      ]
+      scripts.map(({ name }) => name),
+      [`${existing.name}-2`]
     );
-    assert.equal(Object.keys(h.sources).length, 3);
+    assert.equal(Object.keys(h.sources).length, 2);
   });
 
   it("refuses to import an unresolved name conflict", async () => {

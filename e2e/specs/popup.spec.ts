@@ -36,6 +36,8 @@ test.describe("Popup", () => {
     const script = buildUserscript({
       name: "PopupScript",
       urlPatterns: ["https://popup.invert.test/*"],
+      // Shared libraries only run when imported, so the popup leaves them out.
+      shared: false,
       enabled: false,
     });
     await seedStorage(popupPage, { [`userscript:${script.id}`]: script });

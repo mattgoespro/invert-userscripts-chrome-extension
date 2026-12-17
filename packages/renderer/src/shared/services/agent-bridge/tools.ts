@@ -12,10 +12,19 @@ import {
 import type { AgentBridgeToolName } from "@shared/agent-host-protocol";
 import type { ApplyScriptsResponse } from "@shared/messages";
 import {
+  describeInvalidPathSegment,
+  findDuplicateModulePathScript,
   getScriptModulePath,
+  getScriptPackage,
+  normalizePackagePath,
   type Userscript,
   type Userscripts,
 } from "@shared/model";
+import {
+  planExplorerOperation,
+  type ExplorerOperation,
+} from "@shared/explorer/refactor-plan";
+import { applyExplorerOperation } from "../../store/slices/userscripts/thunks.explorer";
 import { resolveSharedScriptIdsFromSourceOrThrow } from "@shared/resolve-shared-scripts";
 import { getSharedImportModuleNames } from "@shared/shared-module-imports";
 import { ChromeSyncStorage, CompiledCodeStorage } from "@shared/storage";
@@ -96,9 +105,8 @@ function summarize(script: Userscript) {
     urlPatterns: script.urlPatterns,
     runAt: script.runAt,
     shared: script.shared,
-    ...(script.shared
-      ? { importPath: `scripts/${getScriptModulePath(script)}/main` }
-      : {}),
+    package: getScriptPackage(script),
+    importPath: `scripts/${getScriptModulePath(script)}/main`,
     revision: script.storageRevision ?? null,
     updatedAt: new Date(script.updatedAt).toISOString(),
     unsavedEditsInIde: hasUnsavedEdits(script.id),
@@ -130,8 +138,65 @@ function buildFailure(error: unknown): AgentToolError {
   );
 }
 
+/** A package path argument: `/`-separated segments that are valid names. */
+function optionalPackageArg(args: ToolArgs): string | undefined {
+  const raw = optionalString(args, "package", 500);
+  if (raw === undefined) {
+    return undefined;
+  }
+  const packagePath = normalizePackagePath(raw);
+  for (const segment of packagePath ? packagePath.split("/") : []) {
+    const problem = describeInvalidPathSegment(segment);
+    if (problem) {
+      throw new AgentToolError(`package segment "${segment}": ${problem}`);
+    }
+  }
+  return packagePath;
+}
+
+function assertValidName(name: string): void {
+  const problem = describeInvalidPathSegment(name);
+  if (problem) {
+    throw new AgentToolError(`name: ${problem}`);
+  }
+}
+
+/**
+ * Moves or renames a script through the Explorer, which rewrites and saves
+ * every script that imports it. Refused while any of those scripts has
+ * unsaved edits in the IDE.
+ */
+async function moveScript(operation: ExplorerOperation): Promise<string[]> {
+  let plan;
+  try {
+    plan = planExplorerOperation(Object.values(scripts()), operation);
+  } catch (error) {
+    throw new AgentToolError(getErrorMessage(error));
+  }
+  const affected = [
+    ...new Set([
+      ...Object.keys(plan.pathChanges),
+      ...Object.keys(plan.sourceEdits),
+    ]),
+  ];
+  const unsaved = affected.filter(hasUnsavedEdits);
+  if (unsaved.length > 0) {
+    throw new AgentToolError(
+      `These scripts have unsaved edits in the IDE and would be rewritten: ${unsaved.map((id) => scripts()[id]?.name ?? id).join(", ")}. Ask the user to save or undo them first.`
+    );
+  }
+  try {
+    await store.dispatch(applyExplorerOperation(operation)).unwrap();
+  } catch (error) {
+    throw new AgentToolError(getErrorMessage(error));
+  }
+  return Object.keys(plan.sourceEdits);
+}
+
 async function createScript(args: ToolArgs) {
   const name = requiredString(args, "name").trim();
+  assertValidName(name);
+  const packagePath = optionalPackageArg(args) ?? "";
   const urlPatterns = optionalUrlPatterns(args, isValidUrlPattern);
   if (!urlPatterns) {
     throw new AgentToolError("urlPatterns is required.");
@@ -144,7 +209,7 @@ async function createScript(args: ToolArgs) {
     enabled: optionalBoolean(args, "enabled") ?? false,
     status: "saved",
     shared: false,
-    moduleName: "",
+    package: packagePath,
     sharedScripts: [],
     globalModules: [],
     typeDefinitions: optionalString(args, "typeDefinitions") ?? "",
@@ -157,6 +222,15 @@ async function createScript(args: ToolArgs) {
     createdAt: timestamp,
     updatedAt: timestamp,
   };
+  const duplicate = findDuplicateModulePathScript(
+    Object.values(scripts()),
+    script
+  );
+  if (duplicate) {
+    throw new AgentToolError(
+      `"${getScriptModulePath(script)}" is already used by another script. Choose another name or package.`
+    );
+  }
   try {
     script.sharedScripts = resolveSharedScriptIdsFromSourceOrThrow(
       script,
@@ -201,9 +275,10 @@ async function updateScript(args: ToolArgs) {
   const scss = optionalString(args, "scss");
   const typeDefinitions = optionalString(args, "typeDefinitions");
   const name = optionalString(args, "name", 200)?.trim();
-  if (name === "") {
-    throw new AgentToolError("name must not be empty.");
+  if (name !== undefined) {
+    assertValidName(name);
   }
+  const packagePath = optionalPackageArg(args);
   const urlPatterns = optionalUrlPatterns(args, isValidUrlPattern);
   const runAt = optionalRunAt(args);
   const enabled = optionalBoolean(args, "enabled");
@@ -293,10 +368,27 @@ async function updateScript(args: ToolArgs) {
     });
   }
 
-  const metadata: Partial<Userscript> = {};
   if (name !== undefined && name !== current.name) {
-    metadata.name = name;
+    const rewritten = await moveScript({
+      kind: "renameScript",
+      id: script.id,
+      name,
+    });
+    changed.push("name", ...rewritten.map((id) => `imports of ${id}`));
   }
+  if (
+    packagePath !== undefined &&
+    packagePath !== getScriptPackage(scripts()[script.id] ?? current)
+  ) {
+    const rewritten = await moveScript({
+      kind: "move",
+      items: [{ kind: "script", id: script.id }],
+      targetPackage: packagePath,
+    });
+    changed.push("package", ...rewritten.map((id) => `imports of ${id}`));
+  }
+
+  const metadata: Partial<Userscript> = {};
   if (
     urlPatterns &&
     JSON.stringify(urlPatterns) !== JSON.stringify(current.urlPatterns)

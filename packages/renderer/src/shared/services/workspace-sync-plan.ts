@@ -21,7 +21,7 @@ export interface WorkspaceProjectionInput {
 }
 
 export interface WorkspaceModel extends Omit<WorkspaceFile, "uri"> {
-  script: Pick<Userscript, "id" | "moduleName">;
+  script: Pick<Userscript, "id">;
   editor: ScriptEditorKind;
 }
 
@@ -55,7 +55,7 @@ export function projectWorkspace(
     const main = getDraftBuffer(script, draft, "typescript");
     const types = getDraftBuffer(script, draft, "typeDefinitions");
     models.push({
-      script: { id: script.id, moduleName: script.moduleName },
+      script: { id: script.id },
       editor: "main",
       language: "typescript",
       contents: main.contents,
@@ -63,7 +63,7 @@ export function projectWorkspace(
     });
     if (shouldMountTypesModel({ isActive, typeDefinitions: types.contents })) {
       models.push({
-        script: { id: script.id, moduleName: script.moduleName },
+        script: { id: script.id },
         editor: "types",
         language: "typescript",
         contents: types.contents,
@@ -73,7 +73,7 @@ export function projectWorkspace(
     if (isActive || isDraftDirty(draft)) {
       const styles = getDraftBuffer(script, draft, "scss");
       models.push({
-        script: { id: script.id, moduleName: script.moduleName },
+        script: { id: script.id },
         editor: "styles",
         language: "scss",
         contents: styles.contents,

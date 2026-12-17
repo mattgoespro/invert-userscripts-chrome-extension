@@ -145,6 +145,46 @@ function publishInOrder<T>(
   return result;
 }
 
+/**
+ * Runs `operation` once every listed script's earlier publications settle,
+ * and holds all of them until it finishes, so a multi-script commit (an
+ * Explorer move, rename or package delete) never interleaves with a save.
+ */
+export function publishInBatchOrder<T>(
+  scriptIds: string[],
+  operation: () => Promise<T>
+): Promise<T> {
+  const ids = [...new Set(scriptIds)];
+  ids.forEach(invalidate);
+  const previous = Promise.all(
+    ids.map((id) => publications.get(id) ?? Promise.resolve())
+  );
+  const result = previous.then(operation);
+  const settled = result.then(
+    () => {},
+    () => {}
+  );
+  for (const id of ids) {
+    publications.set(id, settled);
+  }
+  void settled.then(() => {
+    for (const id of ids) {
+      invalidate(id);
+      if (publications.get(id) === settled) {
+        publications.delete(id);
+      }
+    }
+  });
+  return result;
+}
+
+/** Records scripts a batch deleted, so late writers don't resurrect them. */
+export function markSourcesDeleted(scriptIds: string[]): void {
+  for (const id of scriptIds) {
+    deletedSourceIds.add(id);
+  }
+}
+
 export function publishDraft(
   args: PersistScriptBuffersArgs,
   context: DraftSaveContext,
