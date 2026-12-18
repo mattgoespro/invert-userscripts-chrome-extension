@@ -46,8 +46,7 @@ export function registerModuleSpecifierCompletion(
       }
 
       // Replace only the segment after the last "/" of the typed path.
-      const segmentLength =
-        typedPath.length - (typedPath.lastIndexOf("/") + 1);
+      const segmentLength = typedPath.length - (typedPath.lastIndexOf("/") + 1);
       const replaceRange = new monaco.Range(
         position.lineNumber,
         position.column - segmentLength,

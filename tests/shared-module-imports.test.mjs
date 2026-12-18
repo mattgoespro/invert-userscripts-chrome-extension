@@ -29,8 +29,7 @@ test("getSharedImportModuleNames ignores type-only imports", () => {
 });
 
 test("getSharedImportModuleNames keeps runtime imports that mix inline type specifiers", () => {
-  const sourceCode =
-    'import { type Bar, helper } from "scripts/mixed/main";';
+  const sourceCode = 'import { type Bar, helper } from "scripts/mixed/main";';
 
   assert.deepEqual(getSharedImportModuleNames(sourceCode), ["mixed"]);
 });

@@ -34,7 +34,9 @@ export type StoredUserscriptPayload = {
  * Serialize a userscript for Chrome sync storage, omitting default-valued
  * fields (disabled, empty sources, beforePageLoad, etc.).
  */
-export function serializeUserscript(script: Userscript): StoredUserscriptPayload {
+export function serializeUserscript(
+  script: Userscript
+): StoredUserscriptPayload {
   const payload: StoredUserscriptPayload = {
     name: script.name,
     createdAt: script.createdAt,
@@ -109,7 +111,11 @@ export function isStoredUserscriptManifest(value: unknown): boolean {
     return false;
   }
 
-  const manifest = value as { version?: unknown; encoding?: unknown; mode?: unknown };
+  const manifest = value as {
+    version?: unknown;
+    encoding?: unknown;
+    mode?: unknown;
+  };
 
   return (
     manifest.version === 2 &&
@@ -125,7 +131,11 @@ export function isStoredUserscriptManifest(value: unknown): boolean {
 export function isRawStoredUserscriptPayload(
   value: unknown
 ): value is Partial<Userscript> | StoredUserscriptPayload {
-  if (!value || typeof value !== "object" || isStoredUserscriptManifest(value)) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    isStoredUserscriptManifest(value)
+  ) {
     return false;
   }
 

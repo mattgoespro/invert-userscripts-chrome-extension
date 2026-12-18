@@ -33,7 +33,11 @@ import { createAsyncThunk } from "@reduxjs/toolkit/react";
 Components must use the typed hooks from `@/shared/store/hooks`:
 
 ```typescript
-import { useAppDispatch, useAppSelector, useAppStore } from "@/shared/store/hooks";
+import {
+  useAppDispatch,
+  useAppSelector,
+  useAppStore,
+} from "@/shared/store/hooks";
 ```
 
 Never use untyped `useDispatch`, `useSelector`, or `useStore` directly.
@@ -85,7 +89,9 @@ For parameterized cross-slice selectors that need `RootState`, define them as st
 export const selectRelatedItems = (id: string) =>
   createSelector(
     (state: RootState) => state.otherSlice.items,
-    (items): RelatedItem[] => { /* ... */ }
+    (items): RelatedItem[] => {
+      /* ... */
+    }
   );
 ```
 
@@ -111,25 +117,26 @@ reducers: {
 When persisting userscripts to `chrome.storage.sync` (8KB per-key quota), **strip compiled code** before saving. Persist compiled JavaScript/CSS plus build metadata separately via `CompiledCodeStorage` in `chrome.storage.local`:
 
 ```typescript
-export const updateUserscript = createAsyncThunk<Userscript, Userscript, { state: RootState }>(
-  "userscripts/updateUserscript",
-  async (script: Userscript) => {
-    // Save storage-safe version without compiled code to preserve quota
-    const storageScript: Userscript = {
-      ...script,
-      code: {
-        source: script.code.source,
-        compiled: {
-          javascript: "",
-          css: "",
-        },
+export const updateUserscript = createAsyncThunk<
+  Userscript,
+  Userscript,
+  { state: RootState }
+>("userscripts/updateUserscript", async (script: Userscript) => {
+  // Save storage-safe version without compiled code to preserve quota
+  const storageScript: Userscript = {
+    ...script,
+    code: {
+      source: script.code.source,
+      compiled: {
+        javascript: "",
+        css: "",
       },
-    };
-    await ChromeSyncStorage.updateScript(script.id, storageScript);
-    // Return full version with compiled code for Redux state
-    return script;
-  }
-);
+    },
+  };
+  await ChromeSyncStorage.updateScript(script.id, storageScript);
+  // Return full version with compiled code for Redux state
+  return script;
+});
 ```
 
 Load and update flows must keep both stores in sync:
@@ -165,9 +172,15 @@ extraReducers: (builder) => {
 Use the established domain namespace for thunk action types. In this repo, the namespace usually matches the slice name, but follow the existing folder/domain convention when it differs:
 
 ```typescript
-createAsyncThunk("userscripts/loadUserscripts", async () => { /* ... */ });
-createAsyncThunk("settings/updateSettings", async () => { /* ... */ });
-createAsyncThunk("code-editor/saveEditorCode", async () => { /* ... */ });
+createAsyncThunk("userscripts/loadUserscripts", async () => {
+  /* ... */
+});
+createAsyncThunk("settings/updateSettings", async () => {
+  /* ... */
+});
+createAsyncThunk("code-editor/saveEditorCode", async () => {
+  /* ... */
+});
 ```
 
 ## Cross-Slice Thunk Dispatch
@@ -178,7 +191,11 @@ Thunks may dispatch actions from other slices using the `dispatch` parameter fro
 export const saveEditorCode = createAsyncThunk(
   "code-editor/saveEditorCode",
   async (args, { dispatch }) => {
-    await dispatch(updateUserscriptCode({ /* ... */ })).unwrap();
+    await dispatch(
+      updateUserscriptCode({
+        /* ... */
+      })
+    ).unwrap();
     return result;
   }
 );

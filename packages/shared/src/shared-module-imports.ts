@@ -173,10 +173,12 @@ export interface ScriptSpecifierLocation {
   entry: "main" | "types";
 }
 
-const SCRIPT_SPECIFIER_TEXT = /^scripts\/((?:[^/\s]+\/)*[^/\s]+)\/(main|types)$/;
+const SCRIPT_SPECIFIER_TEXT =
+  /^scripts\/((?:[^/\s]+\/)*[^/\s]+)\/(main|types)$/;
 
 /** Words or punctuation after which a string literal is a module specifier. */
-const SPECIFIER_PRECEDING = /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\(|\bmodule)\s*$/;
+const SPECIFIER_PRECEDING =
+  /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\(|\bmodule)\s*$/;
 
 /**
  * Finds every `scripts/<path>/main|types` module specifier in import, export,

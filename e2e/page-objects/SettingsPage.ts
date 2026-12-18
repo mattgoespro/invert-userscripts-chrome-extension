@@ -33,10 +33,7 @@ export class SettingsPage {
     const exactRegex = new RegExp(
       `^${optionLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`
     );
-    await container
-      .getByRole("option")
-      .filter({ hasText: exactRegex })
-      .click();
+    await container.getByRole("option").filter({ hasText: exactRegex }).click();
   }
 
   /** Change the app theme. */

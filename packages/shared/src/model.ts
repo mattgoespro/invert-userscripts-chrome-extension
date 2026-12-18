@@ -140,7 +140,9 @@ const PATH_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
  * when it can. Segments become import path parts, so they are limited to
  * letters, digits, `.`, `_` and `-`, starting with a letter or digit.
  */
-export function describeInvalidPathSegment(segment: string): string | undefined {
+export function describeInvalidPathSegment(
+  segment: string
+): string | undefined {
   if (segment.length === 0) {
     return "Enter a name.";
   }
@@ -204,9 +206,7 @@ export function isPathWithin(path: string, ancestor: string): boolean {
     return true;
   }
 
-  return (
-    path === ancestor || path.startsWith(ancestor + MODULE_PATH_SEPARATOR)
-  );
+  return path === ancestor || path.startsWith(ancestor + MODULE_PATH_SEPARATOR);
 }
 
 /** The script's package path, normalized ("" at the root). */

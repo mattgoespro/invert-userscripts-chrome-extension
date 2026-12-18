@@ -74,8 +74,7 @@ export function hasSharedJavascriptConfigChanged(
 
   if (
     nextScript.shared !== previousScript.shared ||
-    getScriptModulePath(nextScript) !==
-      getScriptModulePath(previousScript) ||
+    getScriptModulePath(nextScript) !== getScriptModulePath(previousScript) ||
     nextSharedScripts.length !== previousSharedScripts.length
   ) {
     return true;
