@@ -33,6 +33,13 @@ export interface DriveState {
   layoutRevision?: string;
   upload?: { fileId: string; revisions: string[] };
   downloaded?: string[];
+  /**
+   * Drive files fetched and validated by an unfinished restore, not yet merged.
+   * Persisting them lets a restore that a worker shutdown interrupts resume
+   * without downloading them again; nothing in them is published before the
+   * whole discovery merges.
+   */
+  staged?: Array<{ id: string; records: DriveRecord[] }>;
   restoredAt?: number;
   syncedAt?: number;
 }

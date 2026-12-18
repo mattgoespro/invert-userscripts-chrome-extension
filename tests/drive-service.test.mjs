@@ -174,6 +174,10 @@ function harness() {
       files.set(id, structuredClone(records));
       events.push("upload");
     },
+    remove: async (id) => {
+      files.delete(id);
+      events.push("remove");
+    },
   };
   const options = {
     repository,
@@ -194,6 +198,7 @@ function harness() {
   };
   const makeService = () => new DriveSyncService(options);
   return {
+    options,
     repository,
     transport,
     files,
@@ -313,6 +318,169 @@ test("initial local data needs an explicit account connection but an empty reins
   assert.equal(h.files.size, 0);
   await h.makeService().run(true);
   assert.equal(h.files.size, 1);
+});
+function remoteScripts(h, count) {
+  for (let index = 0; index < count; index++) {
+    h.files.set("remote-" + index, [
+      {
+        kind: "script",
+        id: "s" + index,
+        revision: "rev-" + index,
+        parents: [],
+        script: buildUserscriptFixture({
+          id: "s" + index,
+          moduleName: "s" + index,
+          name: "Script " + index,
+        }),
+      },
+    ]);
+  }
+}
+test("an interrupted restore resumes from its staged files instead of downloading them again", async () => {
+  const h = harness();
+  remoteScripts(h, 30);
+  const original = h.transport.download;
+  const requested = [];
+  h.transport.download = async (id) => {
+    requested.push(id);
+    if (id === "remote-20") {
+      throw new TypeError("worker stopped");
+    }
+    return original(id);
+  };
+  await h.makeService().run();
+  assert.equal(h.storedStatus.phase, "offline");
+  assert.equal(
+    Object.keys(h.state.documents).length,
+    0,
+    "nothing is published before the whole discovery downloads"
+  );
+  const staged = h.state.drive.staged.map((file) => file.id);
+  assert.ok(staged.length >= 16 && !staged.includes("remote-20"));
+  requested.length = 0;
+  h.transport.download = async (id) => {
+    requested.push(id);
+    return original(id);
+  };
+  await h.makeService().run();
+  assert.equal(h.storedStatus.phase, "synced");
+  assert.equal(Object.keys(h.state.documents).length, 30);
+  assert.equal(h.state.drive.staged, undefined);
+  assert.equal(h.files.size, 1, "the 30 merged files were compacted");
+  assert.deepEqual(
+    requested.filter((id) => staged.includes(id)),
+    [],
+    "staged files are not downloaded twice"
+  );
+});
+test("restore downloads files concurrently and reports its progress", async () => {
+  const h = harness();
+  remoteScripts(h, 20);
+  const original = h.transport.download;
+  let active = 0;
+  let peak = 0;
+  h.transport.download = async (id) => {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise((resolve) => setImmediate(resolve));
+    active--;
+    return original(id);
+  };
+  const messages = [];
+  const service = new DriveSyncService({
+    ...h.options,
+    writeStatus: async (value) => {
+      messages.push(value.message);
+      await h.options.writeStatus(value);
+    },
+  });
+  await service.run();
+  assert.ok(peak > 1, "downloads overlap");
+  assert.ok(
+    messages.includes("Restoring your Google Drive data… 0 of 20 files")
+  );
+  assert.ok(
+    messages.includes("Restoring your Google Drive data… 20 of 20 files")
+  );
+  assert.equal(Object.keys(h.state.documents).length, 20);
+});
+test("cleanup replaces merged Drive files with one snapshot that restores everything", async () => {
+  const h = harness();
+  remoteScripts(h, 25);
+  await h.makeService().run();
+  assert.equal(h.storedStatus.phase, "synced");
+  assert.equal(h.files.size, 1, "25 merged files become one snapshot");
+  assert.deepEqual(h.state.drive.downloaded, [...h.files.keys()]);
+  h.clearLocal();
+  await h.makeService().run();
+  assert.equal(Object.keys(h.state.documents).length, 25);
+  assert.equal(h.state.documents.s7.script.name, "Script 7");
+});
+test("cleanup waits until enough files accumulate", async () => {
+  const h = harness();
+  remoteScripts(h, 5);
+  await h.makeService().run();
+  assert.equal(h.files.size, 5);
+  assert.ok(!h.events.includes("remove"));
+});
+test("cleanup never deletes a file another device uploaded after the listing", async () => {
+  const h = harness();
+  remoteScripts(h, 25);
+  const original = h.transport.list;
+  h.transport.list = async () => {
+    const listed = await original();
+    h.files.set("late", [
+      {
+        kind: "script",
+        id: "late",
+        revision: "late-1",
+        parents: [],
+        script: buildUserscriptFixture({
+          id: "late",
+          moduleName: "late",
+          name: "Uploaded elsewhere",
+        }),
+      },
+    ]);
+    return listed;
+  };
+  await h.makeService().run();
+  assert.ok(h.files.has("late"));
+  assert.equal(h.files.size, 2);
+  h.transport.list = original;
+  h.clearLocal();
+  await h.makeService().run();
+  assert.equal(h.state.documents.late.script.name, "Uploaded elsewhere");
+  assert.equal(Object.keys(h.state.documents).length, 26);
+});
+test("a failed cleanup keeps every file's data", async () => {
+  const h = harness();
+  remoteScripts(h, 25);
+  const original = h.transport.remove;
+  h.transport.remove = async (id) => {
+    if (id === "remote-12") {
+      throw new TypeError("network lost");
+    }
+    return original(id);
+  };
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    await h.makeService().run();
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(h.storedStatus.phase, "synced");
+  assert.ok(h.files.has("remote-12"));
+  assert.ok(h.files.size > 1);
+  assert.ok(
+    h.state.drive.downloaded.every((id) => h.files.has(id)),
+    "deleted files leave the merged list"
+  );
+  h.transport.remove = original;
+  h.clearLocal();
+  await h.makeService().run();
+  assert.equal(Object.keys(h.state.documents).length, 25);
 });
 test("a corrupt cloud download prevents uploads without dropping local work", async () => {
   const h = harness();

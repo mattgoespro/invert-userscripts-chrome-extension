@@ -11,6 +11,8 @@ export interface DriveTransport {
   download(id: string): Promise<DriveRecord[]>;
   generateId(): Promise<string>;
   upload(id: string, records: DriveRecord[]): Promise<void>;
+  /** Deletes a sync file; one that is already gone counts as deleted. */
+  remove(id: string): Promise<void>;
 }
 async function boundedBytes(
   stream: ReadableStream<Uint8Array>,
@@ -256,6 +258,15 @@ export class GoogleDriveTransport implements DriveTransport {
     const result = await response.json();
     if (result.id !== id) {
       throw new Error("Google Drive did not confirm the expected upload ID.");
+    }
+  }
+  async remove(id: string): Promise<void> {
+    const response = await this.request(
+      API + "/files/" + encodeURIComponent(id),
+      { method: "DELETE" }
+    );
+    if (response.status !== 404) {
+      this.ensure(response);
     }
   }
 }

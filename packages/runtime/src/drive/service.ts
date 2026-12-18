@@ -3,10 +3,16 @@ import { settleIdenticalCollisions } from "@shared/storage/conflict-resolution";
 import {
   mergeDriveRecords,
   type DrivePhase,
-  type DriveRecord,
   type DriveStatus,
 } from "@shared/storage/drive-sync";
 import { DriveAuthError, type DriveTransport } from "./transport";
+
+/** Drive files downloaded concurrently, and persisted together, per restore step. */
+const RESTORE_BATCH = 8;
+/** Minimum time between restore progress status writes. */
+const RESTORE_PROGRESS_INTERVAL = 1_000;
+/** Merged Drive files that trigger replacing them with a single snapshot. */
+const COMPACT_THRESHOLD = 20;
 
 export interface DriveRepository {
   state(): Promise<StoredRepositoryState>;
@@ -132,6 +138,145 @@ export class DriveSyncService {
       )
     );
   }
+  /**
+   * Downloads every discovered Drive file not yet merged or staged, several at
+   * a time, persisting each batch in `drive.staged`. A worker shutdown then
+   * loses at most the batch in flight instead of the whole restore.
+   */
+  private async stage(
+    transport: DriveTransport,
+    discovered: string[],
+    signal: AbortSignal
+  ): Promise<void> {
+    const state = await this.options.repository.state();
+    const known = new Set([
+      ...(state.drive?.downloaded ?? []),
+      ...(state.drive?.staged ?? []).map((file) => file.id),
+    ]);
+    const missing = discovered.filter((id) => !known.has(id));
+    const total = missing.length;
+    let done = 0;
+    let reported = 0;
+    const progress = async (): Promise<void> => {
+      reported = Date.now();
+      await this.report(
+        "restoring",
+        total
+          ? `Restoring your Google Drive data… ${done.toLocaleString()} of ${total.toLocaleString()} files`
+          : undefined
+      );
+    };
+    if (total) {
+      await progress();
+    }
+    for (let offset = 0; offset < total; offset += RESTORE_BATCH) {
+      signal.throwIfAborted();
+      const batch = missing.slice(offset, offset + RESTORE_BATCH);
+      const results = await Promise.allSettled(
+        batch.map(async (id) => ({ id, records: await transport.download(id) }))
+      );
+      const fetched = results.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : []
+      );
+      if (fetched.length) {
+        await this.options.repository.update((current) => {
+          if (!current.drive) {
+            throw new Error("Local Drive storage was not initialized.");
+          }
+          const staged = (current.drive.staged ??= []);
+          const ids = new Set(staged.map((file) => file.id));
+          staged.push(...fetched.filter((file) => !ids.has(file.id)));
+          return { state: current, value: undefined };
+        });
+        done += fetched.length;
+      }
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) {
+        throw failure.reason;
+      }
+      if (
+        Date.now() - reported >= RESTORE_PROGRESS_INTERVAL ||
+        done === total
+      ) {
+        await progress();
+      }
+    }
+  }
+  /**
+   * Replaces the Drive files this sync listed and merged with one snapshot of
+   * every known record, so a later restore downloads a few files instead of
+   * one per past upload. Local records are a superset of every merged file, so
+   * no other device loses data: it downloads the snapshot instead. Files
+   * uploaded after the listing are not touched. A failure leaves the old files
+   * in place for a later sync to retry.
+   */
+  private async compact(
+    transport: DriveTransport,
+    discovered: string[],
+    signal: AbortSignal
+  ): Promise<void> {
+    const state = await this.options.repository.state();
+    const drive = state.drive!;
+    if (drive.pending.length || drive.upload) {
+      return;
+    }
+    const merged = new Set(drive.downloaded ?? []);
+    const obsolete = discovered.filter((id) => merged.has(id));
+    if (obsolete.length < COMPACT_THRESHOLD) {
+      return;
+    }
+    try {
+      await this.report("syncing", "Tidying Google Drive sync files…");
+      const snapshot = await transport.generateId();
+      signal.throwIfAborted();
+      await transport.upload(snapshot, Object.values(drive.records));
+      signal.throwIfAborted();
+      await this.options.repository.update((next) => {
+        next.drive!.downloaded = [
+          ...new Set([...(next.drive!.downloaded ?? []), snapshot]),
+        ];
+        return { state: next, value: undefined };
+      });
+      const removed = new Set<string>();
+      try {
+        for (
+          let offset = 0;
+          offset < obsolete.length;
+          offset += RESTORE_BATCH
+        ) {
+          signal.throwIfAborted();
+          const batch = obsolete.slice(offset, offset + RESTORE_BATCH);
+          const results = await Promise.allSettled(
+            batch.map(async (id) => {
+              await transport.remove(id);
+              removed.add(id);
+            })
+          );
+          const failure = results.find(
+            (result) => result.status === "rejected"
+          );
+          if (failure) {
+            throw failure.reason;
+          }
+        }
+      } finally {
+        await this.options.repository.update((next) => {
+          next.drive!.downloaded = (next.drive!.downloaded ?? []).filter(
+            (id) => !removed.has(id)
+          );
+          return { state: next, value: undefined };
+        });
+      }
+    } catch (error) {
+      if (signal.aborted || error instanceof DriveAuthError) {
+        throw error;
+      }
+      console.warn(
+        "Drive sync file cleanup failed; a later sync retries it.",
+        error
+      );
+    }
+  }
   async disconnect(): Promise<void> {
     this.abort?.abort();
     if (this.timer) {
@@ -250,23 +395,24 @@ export class DriveSyncService {
       });
       await this.report("restoring");
       // Do not publish anything until the entire paginated remote discovery validates.
-      const incoming: DriveRecord[] = [];
-      const downloaded = new Set(state.drive?.downloaded ?? []);
       const discovered = await session.transport.list();
-      for (const id of discovered) {
-        controller.signal.throwIfAborted();
-        if (downloaded.has(id)) {
-          continue;
-        }
-        incoming.push(...(await session.transport.download(id)));
-      }
+      await this.stage(session.transport, discovered, controller.signal);
       controller.signal.throwIfAborted();
       const changed = await this.options.repository.update((current) => {
-        const merged = mergeDriveRecords(current, incoming);
+        const staged = current.drive!.staged ?? [];
+        const merged = mergeDriveRecords(
+          current,
+          staged.flatMap((file) => file.records)
+        );
         const changed = settleIdenticalCollisions(current) || merged;
         current.drive!.downloaded = [
-          ...new Set([...(current.drive!.downloaded ?? []), ...discovered]),
+          ...new Set([
+            ...(current.drive!.downloaded ?? []),
+            ...staged.map((file) => file.id),
+            ...discovered,
+          ]),
         ];
+        delete current.drive!.staged;
         current.drive!.restoredAt = Date.now();
         return { state: current, value: changed };
       });
@@ -326,6 +472,9 @@ export class DriveSyncService {
           }
           return { state: next, value: undefined };
         });
+      }
+      if (!downloadOnly) {
+        await this.compact(session.transport, discovered, controller.signal);
       }
       await this.options.repository.update((current) => {
         if (!current.drive!.pending.length) {
