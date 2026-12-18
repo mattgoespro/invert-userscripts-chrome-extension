@@ -87,12 +87,25 @@ async function tokenColors(theme, lang, code) {
   return colors;
 }
 
-function assertDistinct(colors, texts) {
-  for (const text of texts) {
+/**
+ * Asserts that each group's tokens share one color and that the groups' colors
+ * stay apart, so a role reads as one thing and different roles never blur.
+ */
+function assertGroups(colors, groups) {
+  for (const text of groups.flat()) {
     assert.ok(colors.has(text), `no token ${text}: ${[...colors.keys()]}`);
   }
-  texts.forEach((a, index) => {
-    for (const b of texts.slice(index + 1)) {
+  for (const group of groups) {
+    for (const text of group.slice(1)) {
+      assert.equal(
+        colors.get(text),
+        colors.get(group[0]),
+        `${group[0]} / ${text}`
+      );
+    }
+  }
+  groups.forEach(([a], index) => {
+    for (const [b] of groups.slice(index + 1)) {
       const gap = distance(colors.get(a), colors.get(b));
       assert.ok(gap >= 0.07, `${a} / ${b}: ${gap.toFixed(3)}`);
     }
@@ -100,7 +113,7 @@ function assertDistinct(colors, texts) {
 }
 
 for (const theme of themes) {
-  test(`${theme.displayName} separates TypeScript roles`, async () => {
+  test(`${theme.displayName} groups TypeScript roles`, async () => {
     const colors = await tokenColors(
       theme,
       "ts",
@@ -112,51 +125,37 @@ for (const theme of themes) {
         "//note",
       ].join("\n")
     );
-    assertDistinct(colors, [
-      "if",
-      "const",
-      "Feed",
-      "number",
-      "url",
-      "max",
-      "load",
-      "this",
-      "text",
-      "\\n",
-      "re",
-      "42",
-      "null",
-      "Compact",
-      "res",
-      "===",
-      "note",
-      "(",
+    assertGroups(colors, [
+      ["if", "return"],
+      ["const", "enum", "this", "null"],
+      ["Feed", "Mode", "number"],
+      ["url", "max"],
+      ["res", "Compact"],
+      ["load", "go"],
+      ["text"],
+      ["\\n"],
+      ["re"],
+      ["42"],
+      ["note"],
+      ["===", "("],
     ]);
   });
 
-  test(`${theme.displayName} separates SCSS roles`, async () => {
+  test(`${theme.displayName} groups SCSS roles`, async () => {
     const colors = await tokenColors(
       theme,
       "scss",
       '@use "t";\nul.card[hidden]:hover { color: flex; margin: $gap * 2px; width: calc(1px); }'
     );
-    assertDistinct(
-      colors,
-      [
-        "use",
-        "ul",
-        "card",
-        "hidden",
-        "hover",
-        "color",
-        "flex",
-        "gap",
-        "*",
-        "2",
-        "px",
-        "calc",
-      ].map((text) => (text === "gap" ? "$gap" : text))
-    );
+    assertGroups(colors, [
+      ["use"],
+      ["ul", "card", "hover"],
+      ["hidden", "color", "$gap"],
+      ["flex"],
+      ["2", "px"],
+      ["calc"],
+      ["*"],
+    ]);
   });
 
   test(`${theme.displayName} syntax stays readable on the editor surface`, () => {
