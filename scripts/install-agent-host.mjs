@@ -3,11 +3,13 @@
  * Native Messaging host, so the IDE can reach the Claude, Codex and Cursor
  * CLIs on this computer.
  *
- *   pnpm agent-host:install [--extension-id <id>]
+ *   pnpm agent-host:install [--extension-id <id>] [--node <path>]
  *   pnpm agent-host:uninstall
  *
- * The host runs from this checkout with the Node that runs this script, so
- * re-run it after moving the checkout or changing Node versions.
+ * The host runs from this checkout with the Node given by --node, else the
+ * Node that runs this script. A Node in one of fnm's per-shell folders is
+ * replaced by fnm's `default` alias, because fnm deletes those folders.
+ * Re-run it after moving the checkout or removing that Node.
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -98,10 +100,66 @@ if (process.argv.includes("--uninstall")) {
   process.exit(0);
 }
 
-const [major, minor] = process.versions.node.split(".").map(Number);
+/** fnm's data folder, which holds its version aliases. */
+function fnmDirectory() {
+  if (process.env.FNM_DIR) {
+    return process.env.FNM_DIR;
+  }
+  if (isWindows) {
+    return path.join(
+      process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"),
+      "fnm"
+    );
+  }
+  const legacy = path.join(os.homedir(), ".fnm");
+  if (existsSync(legacy)) {
+    return legacy;
+  }
+  if (process.platform === "darwin") {
+    return path.join(os.homedir(), "Library", "Application Support", "fnm");
+  }
+  return path.join(
+    process.env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"),
+    "fnm"
+  );
+}
+
+/**
+ * The Node the launcher and MCP server should run. fnm gives each shell a
+ * temporary `fnm_multishells` link that it later deletes, so a Node found
+ * there is swapped for fnm's `default` alias, which follows `fnm default`.
+ */
+function launcherNode() {
+  const requested = option("--node");
+  if (requested) {
+    const resolved = path.resolve(requested);
+    if (!existsSync(resolved)) {
+      fail(`--node ${resolved} does not exist.`);
+    }
+    return resolved;
+  }
+  if (!process.execPath.split(/[\\/]/).includes("fnm_multishells")) {
+    return process.execPath;
+  }
+  const alias = isWindows
+    ? path.join(fnmDirectory(), "aliases", "default", "node.exe")
+    : path.join(fnmDirectory(), "aliases", "default", "bin", "node");
+  if (!existsSync(alias)) {
+    fail(
+      `${process.execPath} is a temporary fnm path and fnm has no default alias at ${alias}. Run \`fnm default <version>\`, or pass --node <path>.`
+    );
+  }
+  return alias;
+}
+
+const node = launcherNode();
+const nodeVersion = execFileSync(node, ["-p", "process.versions.node"], {
+  encoding: "utf8",
+}).trim();
+const [major, minor] = nodeVersion.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 18)) {
   fail(
-    `Node ${process.versions.node} cannot run TypeScript directly; use Node 22.18 or newer.`
+    `Node ${nodeVersion} (${node}) cannot run TypeScript directly; use Node 22.18 or newer.`
   );
 }
 
@@ -123,15 +181,9 @@ const launcher = path.join(
   isWindows ? "agent-host.bat" : "agent-host.sh"
 );
 if (isWindows) {
-  writeFileSync(
-    launcher,
-    `@echo off\r\n"${process.execPath}" "${hostEntry}" %*\r\n`
-  );
+  writeFileSync(launcher, `@echo off\r\n"${node}" "${hostEntry}" %*\r\n`);
 } else {
-  writeFileSync(
-    launcher,
-    `#!/bin/sh\nexec "${process.execPath}" "${hostEntry}" "$@"\n`
-  );
+  writeFileSync(launcher, `#!/bin/sh\nexec "${node}" "${hostEntry}" "$@"\n`);
   chmodSync(launcher, 0o755);
 }
 
@@ -165,13 +217,11 @@ if (isWindows) {
 console.log(`agent-host: registered ${HOST_NAME} for extension ${extensionId}`);
 console.log(`  manifest: ${manifestPath}`);
 console.log(`  launcher: ${launcher}`);
-console.log(`  node:     ${process.execPath}`);
+console.log(`  node:     ${node}`);
 console.log(
   "Reload the extension, then open Settings > Coding agent in the IDE."
 );
 console.log(
   "To let a coding agent work on userscripts, turn on Agent tools there and register the MCP server, for example:"
 );
-console.log(
-  `  claude mcp add invert-ide -- "${process.execPath}" "${mcpEntry}"`
-);
+console.log(`  claude mcp add invert-ide -- "${node}" "${mcpEntry}"`);
