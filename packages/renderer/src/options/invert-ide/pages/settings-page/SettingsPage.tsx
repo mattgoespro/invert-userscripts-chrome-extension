@@ -56,6 +56,20 @@ const SECTION_ANCHORS: Record<SettingsSectionId, string> = {
 const pageClass =
   "mx-auto flex min-h-0 min-w-0 max-w-[61.75rem] flex-1 flex-col overflow-hidden px-md py-(--page-padding)";
 
+/** Smoothly scroll the settings content, never the page, to a section's top. */
+function scrollContentToSection(
+  content: HTMLElement,
+  id: SettingsSectionId
+): void {
+  const target = document.getElementById(SECTION_ANCHORS[id]);
+  if (!target || target.hidden) {
+    return;
+  }
+  const offset =
+    target.getBoundingClientRect().top - content.getBoundingClientRect().top;
+  content.scrollTo({ top: content.scrollTop + offset, behavior: "smooth" });
+}
+
 const navItemClass =
   "flex h-8 w-full cursor-pointer items-center gap-2 rounded-default px-2.5 text-left text-base transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 
@@ -75,6 +89,9 @@ export function Settings() {
   // A section picked in the nav stays highlighted until the user scrolls the
   // content themselves; short sections near the end can't reach the middle.
   const pickedSectionRef = useRef<SettingsSectionId | null>(null);
+  // A picked section stays aligned while its content still grows (panels that
+  // load after the click), until the user interacts with the content.
+  const alignedSectionRef = useRef<SettingsSectionId | null>(null);
 
   // Scroll spy: highlight the section that crosses the middle of the content.
   useEffect(() => {
@@ -109,8 +126,10 @@ export function Settings() {
     };
     const releasePickedSection = (): void => {
       pickedSectionRef.current = null;
+      alignedSectionRef.current = null;
     };
     const releaseOnScrollKey = (event: KeyboardEvent): void => {
+      alignedSectionRef.current = null;
       if (
         [
           "ArrowUp",
@@ -132,7 +151,12 @@ export function Settings() {
       content.addEventListener(type, releasePickedSection, { passive: true });
     }
     content.addEventListener("keydown", releaseOnScrollKey);
-    const observer = new ResizeObserver(updateActiveSection);
+    const observer = new ResizeObserver(() => {
+      if (alignedSectionRef.current) {
+        scrollContentToSection(content, alignedSectionRef.current);
+      }
+      updateActiveSection();
+    });
     observer.observe(content);
     for (const child of Array.from(content.children)) {
       observer.observe(child);
@@ -214,21 +238,18 @@ export function Settings() {
 
   const scrollToSection = (id: SettingsSectionId) => {
     pickedSectionRef.current = id;
+    alignedSectionRef.current = id;
     setActiveSection(id);
     if (id === "advanced" && !advanced) {
       setAdvanced(true);
     }
-    // Scroll only the settings content, never the page around it.
+    // After the commit that reveals Advanced; later growth re-aligns via the
+    // scroll spy's ResizeObserver.
     requestAnimationFrame(() => {
       const content = contentRef.current;
-      const target = document.getElementById(SECTION_ANCHORS[id]);
-      if (!content || !target) {
-        return;
+      if (content) {
+        scrollContentToSection(content, id);
       }
-      const offset =
-        target.getBoundingClientRect().top -
-        content.getBoundingClientRect().top;
-      content.scrollTo({ top: content.scrollTop + offset, behavior: "smooth" });
     });
   };
 
@@ -285,64 +306,42 @@ export function Settings() {
           aria-label="Settings sections"
           className="flex w-44 shrink-0 flex-col gap-0.5"
         >
-          {SETTINGS_SECTIONS.map((section) =>
-            section.id === "advanced" ? (
-              <button
-                key={section.id}
-                type="button"
-                aria-expanded={advanced}
-                aria-current={activeSection === "advanced" ? "true" : undefined}
-                aria-controls="advanced-settings"
-                onClick={() => {
-                  if (advanced) {
-                    pickedSectionRef.current = null;
-                    setAdvanced(false);
-                  } else {
-                    scrollToSection("advanced");
-                  }
-                }}
-                className={clsx(
-                  navItemClass,
-                  activeSection === "advanced"
-                    ? "bg-selected font-semibold text-foreground shadow-[inset_2px_0_var(--selected-marker)]"
-                    : "text-text-muted hover:bg-hover-overlay hover:text-foreground"
-                )}
-              >
-                {section.label}
-              </button>
-            ) : (
-              <button
-                key={section.id}
-                type="button"
-                aria-current={activeSection === section.id ? "true" : undefined}
-                onClick={() => scrollToSection(section.id)}
-                title={
-                  section.id === "agent" && suggestionWarning
-                    ? `${section.label}: ${suggestionWarning}`
-                    : undefined
-                }
-                className={clsx(
-                  navItemClass,
-                  activeSection === section.id
-                    ? "bg-selected font-semibold text-foreground shadow-[inset_2px_0_var(--selected-marker)]"
-                    : "text-text-muted hover:bg-hover-overlay hover:text-foreground"
-                )}
-              >
-                <span className="min-w-0 flex-1 truncate">{section.label}</span>
-                {section.id === "agent" && suggestionWarning && (
-                  <>
-                    <span className="sr-only">
-                      Warning: {suggestionWarning}
-                    </span>
-                    <span
-                      aria-hidden
-                      className="size-2 shrink-0 rounded-full bg-warning"
-                    />
-                  </>
-                )}
-              </button>
-            )
-          )}
+          {SETTINGS_SECTIONS.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              aria-current={activeSection === section.id ? "true" : undefined}
+              // Advanced reveals its hidden section on first use and stays
+              // open; picking it again only scrolls back to it.
+              aria-expanded={section.id === "advanced" ? advanced : undefined}
+              aria-controls={
+                section.id === "advanced" ? SECTION_ANCHORS.advanced : undefined
+              }
+              onClick={() => scrollToSection(section.id)}
+              title={
+                section.id === "agent" && suggestionWarning
+                  ? `${section.label}: ${suggestionWarning}`
+                  : undefined
+              }
+              className={clsx(
+                navItemClass,
+                activeSection === section.id
+                  ? "bg-selected font-semibold text-foreground shadow-[inset_2px_0_var(--selected-marker)]"
+                  : "text-text-muted hover:bg-hover-overlay hover:text-foreground"
+              )}
+            >
+              <span className="min-w-0 flex-1 truncate">{section.label}</span>
+              {section.id === "agent" && suggestionWarning && (
+                <>
+                  <span className="sr-only">Warning: {suggestionWarning}</span>
+                  <span
+                    aria-hidden
+                    className="size-2 shrink-0 rounded-full bg-warning"
+                  />
+                </>
+              )}
+            </button>
+          ))}
         </nav>
         <section
           ref={contentRef}

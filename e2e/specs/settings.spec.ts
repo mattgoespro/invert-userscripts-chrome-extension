@@ -110,8 +110,9 @@ test.describe("Settings", () => {
     ).toBe(await content.evaluate(borderColor));
     await advanced.focus();
     await optionsPage.keyboard.press("Space");
-    await expect(advanced).toHaveAttribute("aria-expanded", "false");
-    await expect(drive).toBeHidden();
+    // Picking Advanced again scrolls back to it instead of collapsing it.
+    await expect(advanced).toHaveAttribute("aria-expanded", "true");
+    await expect(drive).toBeInViewport();
   });
 
   test("changing the app theme updates the data-theme attribute", async ({
@@ -296,6 +297,12 @@ test.describe("Settings", () => {
       ["Advanced", "advanced-settings"],
       ["Editing", "settings-editing"],
       ["Appearance", "settings-appearance"],
+      // Advanced is no longer a toggle: picking it again stays there, and
+      // panels that load after the click don't leave it short of its top.
+      ["Advanced", "advanced-settings"],
+      ["Advanced", "advanced-settings"],
+      ["Appearance", "settings-appearance"],
+      ["Advanced", "advanced-settings"],
     ] as const) {
       await nav.getByRole("button", { name: label, exact: true }).click();
       await expect(
@@ -314,6 +321,7 @@ test.describe("Settings", () => {
           return atEnd || Math.abs(await sectionTop(anchor)) <= 1;
         })
         .toBe(true);
+      await expect(optionsPage.locator(`#${anchor}`)).toBeVisible();
       // The highlight stays on the clicked label once scrolling stops.
       await expect(
         nav.getByRole("button", { name: label, exact: true })
